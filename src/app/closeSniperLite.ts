@@ -5,11 +5,12 @@ import {
   popToast,
   createControler,
   type Controler,
+  KeyboardManager,
 } from "./../ui/index.js";
 
 import candidateCss from "./candidate-marker.css";
 import { CloseCandidatesManager } from "./closeCandidatesManager.js";
-import { KeyboardManager } from "./keyboardManager.js";
+
 import { ReticleManager } from "./reticleManager.js";
 
 export class CloseSniperLite {
