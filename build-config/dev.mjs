@@ -2,6 +2,7 @@ import { build } from "esbuild";
 import fs from "node:fs";
 import { inlineMinifyCssPlugin } from "./css-minify-plugin.mjs";
 import { encodeBookmarklet } from "./helper.mjs";
+import { copyFile } from "node:fs/promises";
 
 fs.mkdirSync("dist", { recursive: true });
 fs.mkdirSync("dist/dev", { recursive: true });
@@ -50,11 +51,11 @@ for (const target of targets) {
 /**********************
  * Chrome拡張のビルド
  * *******************/
-// await build({
-//   entryPoints: ["src/entry/chrome.ts"],
-//   bundle: true,
-//   format: "iife",
-//   outfile: "dist/dev/chrome/close-sniper.js",
-//   plugins: [inlineMinifyCssPlugin],
-// });
-// await copyFile("extension/manifest.json", "dist/dev/chrome/manifest.json");
+await build({
+  entryPoints: ["src/entry/chrome.ts"],
+  bundle: true,
+  format: "iife",
+  outfile: "dist/dev/chrome/close-sniper.js",
+  plugins: [inlineMinifyCssPlugin],
+});
+await copyFile("extension/manifest.json", "dist/dev/chrome/manifest.json");
