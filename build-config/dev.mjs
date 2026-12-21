@@ -1,7 +1,7 @@
 import { build } from "esbuild";
 import fs from "node:fs";
-import { inlineMinifyCssPlugin } from "./cssMinifyPlugin.mjs";
-import { copyFile } from "node:fs/promises";
+import { inlineMinifyCssPlugin } from "./css-minify-plugin.mjs";
+import { encodeBookmarklet } from "./helper.mjs";
 
 fs.mkdirSync("dist", { recursive: true });
 fs.mkdirSync("dist/dev", { recursive: true });
@@ -11,6 +11,7 @@ fs.mkdirSync("dist/dev/chrome", { recursive: true });
 /**********************
  * ブックマークレットのビルド
  * *******************/
+
 async function buildBookmarklet(entryPoint, outputFile) {
   const result = await build({
     entryPoints: [entryPoint],
@@ -19,10 +20,15 @@ async function buildBookmarklet(entryPoint, outputFile) {
     minify: true,
     write: false,
     plugins: [inlineMinifyCssPlugin],
+    banner: {
+      js: "/*! close-sniper | MIT License | (c) 2026 rinosakinoko | https://github.com/rinosakinoko/close-sniper */",
+    },
+    legalComments: "none",
   });
 
   const code = result.outputFiles[0].text.replace(/"use strict";/g, "");
-  const bml = "javascript:" + encodeURIComponent(code.trim());
+  const bml = "javascript:" + encodeBookmarklet(code.trim());
+
   fs.writeFileSync(outputFile, bml);
 }
 

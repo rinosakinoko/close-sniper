@@ -1,6 +1,5 @@
-import { readFile, writeFile } from "node:fs/promises";
 import { build } from "esbuild";
-import { inlineMinifyCssPlugin } from "./cssMinifyPlugin.mjs";
+import { inlineMinifyCssPlugin } from "./css-minify-plugin.mjs";
 import fs from "node:fs";
 import { copyFile } from "node:fs/promises";
 
