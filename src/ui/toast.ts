@@ -1,0 +1,30 @@
+import { RETICLE_ICON } from "./common.js";
+import toastCss from "./toast.css";
+
+export type ToastOptions = {
+  root: ShadowRoot;
+  msg: string;
+  durationMs?: number;
+};
+
+const TOAST_CLASS_NAME = "toast";
+export function popToast(opt: ToastOptions) {
+  const style = document.createElement("style");
+  style.textContent = toastCss;
+  opt.root.appendChild(style);
+
+  const toast = document.createElement("div");
+  toast.classList.add(TOAST_CLASS_NAME);
+  toast.textContent = opt.msg;
+
+  const logo = document.createElement("span");
+  logo.classList.add("logo-on-toast");
+  logo.innerHTML = RETICLE_ICON;
+
+  toast.appendChild(logo);
+  opt.root.appendChild(toast);
+
+  setTimeout(() => {
+    toast.remove();
+  }, opt.durationMs ?? 3000);
+}

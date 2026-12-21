@@ -1,0 +1,102 @@
+/* 扇の中心（大きさ0の点）。left/top は JS の setCenter で入れる */
+.menu {
+  position: fixed;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.action-btn {
+  --action-btn-size: 60px;
+  position: absolute;
+  margin: calc(-0.5 * var(--action-btn-size)) 0 0
+    calc(-0.5 * var(--action-btn-size)); /* 中心に配置するために半径の半分だけずらす */
+  left: 0;
+  top: 0;
+  width: var(--action-btn-size);
+  height: var(--action-btn-size);
+  padding: 1px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 2px solid gray;
+  background: black;
+  color: white;
+  font-family: "Arial Black", sans-serif;
+  font-weight: bold;
+  font-size: calc(var(--action-btn-size) * 0.3);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+
+  /* 閉じているとき：中心に縮んで重なり、見えない・押せない */
+  transform: rotate(var(--action-btn-angle)) translateX(0) scale(0.3);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform 0.25s cubic-bezier(0.3, 1.4, 0.5, 1),
+    opacity 0.2s,
+    scale 0.2s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+
+.action-btn.action-btn-fire {
+  background-color: black;
+  color: #ff3f35;
+  border: 2px solid #ff3f35;
+  font-size: calc(var(--action-btn-size) * 0.45);
+  --fire-btn-size: calc(var(--action-btn-size) * 1.6);
+  width: var(--fire-btn-size);
+  height: var(--fire-btn-size);
+  margin: calc(-0.5 * var(--fire-btn-size)) 0 0
+    calc(-0.5 * var(--fire-btn-size));
+}
+
+.action-btn:hover,
+.action-btn:focus-visible {
+  scale: 1.2;
+}
+.action-btn:active {
+  scale: 1;
+}
+
+/* 開いているとき：角度の方向へ --fan-radius だけ飛び出す */
+.menu.open .action-btn:not(.action-btn-fire) {
+  transform: rotate(var(--action-btn-angle)) translateX(var(--fan-radius))
+    scale(1);
+  opacity: 1;
+  pointer-events: auto;
+}
+.menu.open .action-btn.action-btn-fire {
+  transform: rotate(var(--action-btn-angle))
+    translateX(
+      calc(
+          var(--fan-radius) + (var(--fire-btn-size) - var(--action-btn-size)) /
+            2
+        )
+        /* fireボタンは大きくなった分だけずらす */
+    )
+    scale(1);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* ボタンごと回転しているので、中身だけ逆回転して文字をまっすぐに戻す */
+.action-btn-inner {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  transform: rotate(calc(-1 * var(--action-btn-angle)));
+}
+
+/* 順番に飛び出す */
+.menu.open .action-btn:nth-child(2) {
+  transition-delay: 0.03s;
+}
+.menu.open .action-btn:nth-child(3) {
+  transition-delay: 0.06s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .action-btn {
+    transition: opacity 0.15s;
+  }
+}

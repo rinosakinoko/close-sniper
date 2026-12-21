@@ -1,0 +1,51 @@
+.fab {
+  --main-color: #ff3f35;
+  --sub-color: #000;
+  --fab-size: 48px;
+  width: var(--fab-size);
+  height: var(--fab-size);
+  position: fixed;
+  padding: 2px;
+  border: 2px solid var(--main-color);
+  border-radius: 50%;
+  background: var(--sub-color);
+  color: var(--main-color);
+  display: grid;
+  place-items: center;
+  pointer-events: auto;
+  opacity: 0.7;
+  cursor: pointer;
+  touch-action: none; /* ドラッグ中にページがスクロールしないように */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  transition:
+    opacity 0.15s,
+    transform 0.15s;
+}
+.fab:hover,
+.fab:focus-visible,
+.fab.dragging {
+  opacity: 1;
+}
+.fab.dragging {
+  transform: scale(1.1);
+  cursor: grabbing;
+}
+.fab.snapping {
+  transition:
+    left 0.2s ease-out,
+    top 0.2s ease-out,
+    opacity 0.15s;
+}
+.fab[hidden] {
+  display: none;
+}
+.fab svg {
+  width: 100%;
+  height: 100%;
+  fill: none; /* fillは内側の塗りつぶし */
+  stroke: currentColor; /* strokeは線の色 */
+  stroke-width: 2;
+}

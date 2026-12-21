@@ -1,0 +1,5 @@
+.close-sniper-candidate {
+  outline: 4px solid #f0cc00 !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 0 10px #000 !important;
+}

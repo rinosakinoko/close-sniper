@@ -1,0 +1,51 @@
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  translate: -50% 0;
+  background: #00000080;
+  color: #fff;
+  /* テキストのふちどり */
+  -webkit-text-stroke: 3px #000;
+  paint-order: stroke fill;
+
+  font: 16px sans-serif;
+  padding: 8px 14px;
+  border-radius: 8px;
+  animation: toast-pop 0.2s cubic-bezier(0.23, 0.81, 0.59, 1.47);
+}
+
+@keyframes toast-pop {
+  0% {
+    transform: translateY(200%);
+    opacity: 0;
+  }
+  100% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.logo-on-toast {
+  position: absolute;
+  top: -10px;
+  left: -10px;
+  rotate: -15deg;
+  width: 30px;
+  height: 30px;
+  margin-right: 6px;
+}
+
+.logo-on-toast > svg {
+  --stroke-color: #ff3f35;
+  --shadow-color: black;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: var(--stroke-color);
+  stroke-width: 2;
+  filter: drop-shadow(1px 0 0 var(--shadow-color))
+    drop-shadow(-1px 0 0 var(--shadow-color))
+    drop-shadow(0 1px 0 var(--shadow-color))
+    drop-shadow(0 -1px 0 var(--shadow-color));
+}

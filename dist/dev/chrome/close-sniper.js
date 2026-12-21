@@ -1,0 +1,1146 @@
+"use strict";
+(() => {
+  // src/core/findCloseCandidates/rules.ts
+  var CLOSE_LABEL_EXACT = /^(close|dismiss|閉じる|とじる|消す|skip|スキップ)$/i;
+  var CLOSE_LABEL_PARTIAL = /(close|dismiss|閉じる|とじる|消す|skip|スキップ)/i;
+  var CLOSE_TEXT = /^(×|✕|✖|╳|x|⊗|close|☒|閉じる|とじる|skip|スキップ|消す|非表示)$/i;
+  var CLOSE_TEXT_PARTIAL = /(close|閉じる|とじる|skip|スキップ|消す|非表示)/i;
+  var CLOSE_IDCLS = /(close|dismiss|btn-x|icon-x|btn-close|icon-close)/i;
+  var CLOSE_IDCLS_NG = /(disclos|enclos|closet)/i;
+  var CORNER_THRESHOLD = 20;
+  var FRAME_AREA_RATIO = 4;
+  var CLOSE_IMG_NAME = /(close|batsu|x[_-]?(btn|button|icon)|[/_-]x[_.-])/i;
+  var scoreRules = [
+    {
+      score: 50,
+      reason: "CLOSE_LABEL\u5B8C\u5168\u4E00\u81F4",
+      isKeyRule: true,
+      condition: (ctx) => ctx.labels.some((l) => CLOSE_LABEL_EXACT.test(l))
+    },
+    {
+      score: 40,
+      reason: "CLOSE_LABEL\u90E8\u5206\u4E00\u81F4",
+      isKeyRule: true,
+      condition: (ctx) => ctx.labels.some(
+        (l) => !CLOSE_LABEL_EXACT.test(l) && CLOSE_LABEL_PARTIAL.test(l)
+      )
+    },
+    {
+      score: 45,
+      reason: "CLOSE_TEXT\u5B8C\u5168\u4E00\u81F4",
+      isKeyRule: true,
+      condition: (ctx) => CLOSE_TEXT.test(ctx.text)
+    },
+    {
+      score: 45,
+      reason: "CLOSE_BEFORE_TEXT\u5B8C\u5168\u4E00\u81F4",
+      isKeyRule: true,
+      condition: (ctx) => CLOSE_TEXT.test(ctx.beforeText)
+    },
+    {
+      score: 45,
+      reason: "CLOSE_AFTER_TEXT\u5B8C\u5168\u4E00\u81F4",
+      isKeyRule: true,
+      condition: (ctx) => CLOSE_TEXT.test(ctx.afterText)
+    },
+    {
+      score: 40,
+      reason: "CLOSE_TEXT\u90E8\u5206\u4E00\u81F4",
+      isKeyRule: true,
+      condition: (ctx) => !CLOSE_TEXT.test(ctx.text) && CLOSE_TEXT_PARTIAL.test(ctx.text)
+    },
+    {
+      score: 40,
+      reason: "CLOSE_BEFORE_TEXT\u90E8\u5206\u4E00\u81F4",
+      isKeyRule: true,
+      condition: (ctx) => !CLOSE_TEXT.test(ctx.beforeText) && CLOSE_TEXT_PARTIAL.test(ctx.beforeText)
+    },
+    {
+      score: 40,
+      reason: "CLOSE_AFTER_TEXT\u90E8\u5206\u4E00\u81F4",
+      isKeyRule: true,
+      condition: (ctx) => !CLOSE_TEXT.test(ctx.afterText) && CLOSE_TEXT_PARTIAL.test(ctx.afterText)
+    },
+    {
+      score: 45,
+      reason: "CLOSE_IDCLS\u5B8C\u5168\u4E00\u81F4\u307E\u305F\u306F\u90E8\u5206\u4E00\u81F4",
+      isKeyRule: true,
+      condition: (ctx) => ctx.classList.some((cls) => CLOSE_IDCLS.test(cls)) || CLOSE_IDCLS.test(ctx.id)
+    },
+    {
+      score: 40,
+      reason: "data-*\u5C5E\u6027\u306Bclose\u7CFB",
+      isKeyRule: true,
+      condition: (ctx) => {
+        for (const attr of ctx.dataAttributes) {
+          if (CLOSE_IDCLS.test(ctx.elem.getAttribute(attr) || "")) return true;
+        }
+        return false;
+      }
+    },
+    {
+      score: 40,
+      reason: "data\u5C5E\u6027\u540D\u304Cclose\u7CFB",
+      isKeyRule: true,
+      condition: (ctx) => ctx.dataAttributes.some((attr) => CLOSE_IDCLS.test(attr))
+    },
+    {
+      score: 40,
+      reason: "\u80CC\u666F\u753B\u50CFURL\u304B\u3089\u3057\u3066\u753B\u50CF\u540D\u304Cclose\u3063\u307D\u3044",
+      isKeyRule: true,
+      condition: isBgImgUrlButtonish
+    },
+    {
+      score: 40,
+      reason: "before/after\u64EC\u4F3C\u8981\u7D20\u3067 \xD7 \u306E\u5F62\u3092\u3057\u3066\u3044\u308B",
+      isKeyRule: true,
+      condition: hasBeforeAfterCssX
+    },
+    {
+      score: 35,
+      reason: "\u8FD1\u3044\u7956\u5148\u306Eclass\u304Cclose\u7CFB",
+      isKeyRule: true,
+      condition: (ctx) => {
+        let p = ctx.elem.parentElement;
+        for (let i = 0; i < 3 && p; i++, p = p.parentElement) {
+          if (CLOSE_IDCLS.test(p.className.toString()) || CLOSE_IDCLS.test(p.id))
+            return true;
+        }
+        return false;
+      }
+    },
+    {
+      score: 30,
+      reason: "\u7956\u5148\u306Bposition:fixed/sticky",
+      condition: hasFixedAncestor
+    },
+    {
+      score: 20,
+      reason: "\u30AF\u30EA\u30C3\u30AF\u53EF\u80FD\u306A\u8981\u7D20",
+      condition: (ctx) => ctx.clickable
+    },
+    {
+      score: 15,
+      reason: "\u67A0\u306E\u9685\u306B\u914D\u7F6E\u3055\u308C\u3066\u3044\u308B",
+      condition: (c) => {
+        const win = c.elem.ownerDocument.defaultView;
+        const frame = findFrame(c.elem, c.rect) ?? new DOMRect(0, 0, win.innerWidth, win.innerHeight);
+        const t = CORNER_THRESHOLD;
+        const nearLeft = c.rect.left - frame.left <= t;
+        const nearRight = frame.right - c.rect.right <= t;
+        const nearTop = c.rect.top - frame.top <= t;
+        const nearBottom = frame.bottom - c.rect.bottom <= t;
+        return (nearLeft || nearRight) && (nearTop || nearBottom);
+      }
+    },
+    {
+      score: -1e3,
+      reason: "\u30EA\u30F3\u30AF\u306E\u4E2D\u306B\u3042\u308B",
+      condition: isInLinkAnchor
+    },
+    {
+      score: -45,
+      reason: "CLOSE_IDCLS_NG\u5B8C\u5168\u4E00\u81F4\u307E\u305F\u306F\u90E8\u5206\u4E00\u81F4",
+      condition: (ctx) => ctx.classList.some((cls) => CLOSE_IDCLS_NG.test(cls)) || CLOSE_IDCLS_NG.test(ctx.id)
+    },
+    {
+      score: -20,
+      reason: 'CLOSE_TEXT \u306B\u4E00\u81F4\u3059\u308B\u304C\u3001\u8FD1\u304F\u306B <input type="search"> \u3084\u30D5\u30A9\u30FC\u30E0\u304C\u3042\u308B',
+      condition: (ctx) => {
+        if (!CLOSE_TEXT.test(ctx.text)) return false;
+        const searchInput = ctx.elem.closest("form")?.querySelector('input[type="search"]');
+        return !!searchInput;
+      }
+    },
+    {
+      score: -60,
+      reason: "\u5E83\u544A\u306E\u4E2D\u8EAB\uFF08\u753B\u50CF\u30FB\u52D5\u753B\u30FBiframe\uFF09\u3092\u542B\u3093\u3067\u3044\u308B",
+      condition: (ctx) => [
+        ...ctx.elem.querySelectorAll("img, video, iframe, canvas, picture")
+      ].some((m) => {
+        const r = m.getBoundingClientRect();
+        return r.width > 40 || r.height > 40;
+      })
+    }
+  ];
+  function hasFixedAncestor(ctx) {
+    const { elem, fixedCache } = ctx;
+    const body = elem.ownerDocument.body;
+    const visited = [];
+    let result = false;
+    for (let p = elem.parentElement; p && p !== body; p = p.parentElement) {
+      const cached = fixedCache.get(p);
+      if (cached !== void 0) {
+        result = cached;
+        break;
+      }
+      visited.push(p);
+      const pos = getComputedStyle(p).position;
+      if (pos === "fixed" || pos === "sticky") {
+        result = true;
+        break;
+      }
+    }
+    visited.forEach((v) => fixedCache.set(v, result));
+    return result;
+  }
+  function findFrame(elem, rect) {
+    const area = rect.width * rect.height;
+    for (let p = elem.parentElement; p && p !== elem.ownerDocument.body; p = p.parentElement) {
+      const r = p.getBoundingClientRect();
+      if (r.width * r.height >= area * FRAME_AREA_RATIO) return r;
+    }
+    return null;
+  }
+  function hasBeforeAfterCssX(ctx) {
+    const angles = ["::before", "::after"].map((p) => {
+      const t = getComputedStyle(ctx.elem, p).transform;
+      const m = t.match(/matrix\(([^,]+),\s*([^,]+)/);
+      return m ? Math.round(Math.atan2(+m[2], +m[1]) * 180 / Math.PI) : null;
+    });
+    return angles.includes(45) && (angles.includes(-45) || angles.includes(135));
+  }
+  function isBgImgUrlButtonish(ctx) {
+    const bg = ctx.cs.backgroundImage;
+    return CLOSE_IMG_NAME.test(bg);
+  }
+  function isInLinkAnchor(ctx) {
+    const a = ctx.elem.closest("a[href]");
+    const href = a?.getAttribute("href")?.trim();
+    if (!href || href.startsWith("#") || href.startsWith("javascript:"))
+      return false;
+    return true;
+  }
+
+  // src/core/findCloseCandidates/getScore.ts
+  function getScoreAndReason(elem, fixedCache) {
+    const result = { score: 0, reasons: new Array(), hasKeyRule: false };
+    const ctx = buildContext(elem, fixedCache);
+    for (const rule of scoreRules) {
+      if (rule.condition(ctx)) {
+        result.score += rule.score;
+        result.reasons.push(`${rule.reason}(${rule.score})`);
+        if (rule.isKeyRule) result.hasKeyRule = true;
+      }
+    }
+    return result;
+  }
+  function buildContext(elem, fixedCache) {
+    const cs = getComputedStyle(elem);
+    const beforeText = getComputedStyle(elem, "::before").content.replace(
+      /^["']|["']$/g,
+      ""
+    );
+    const afterText = getComputedStyle(elem, "::after").content.replace(
+      /^["']|["']$/g,
+      ""
+    );
+    return {
+      elem,
+      cs,
+      rect: elem.getBoundingClientRect(),
+      labels: ["aria-label", "title", "alt"].map((a) => elem.getAttribute(a)?.trim()).filter((v) => !!v),
+      text: (elem.textContent || "").trim(),
+      beforeText,
+      afterText,
+      clickable: isClickable(elem, cs),
+      id: elem.id,
+      classList: Array.from(elem.classList),
+      fixedCache,
+      dataAttributes: Array.from(elem.attributes).map((a) => a.name).filter((n) => n.startsWith("data-"))
+    };
+  }
+  function isClickable(elem, cs) {
+    if (cs.display === "none" || cs.visibility === "hidden") return false;
+    if (cs.pointerEvents === "none") return false;
+    return !isDisabled(elem) && (isNativeClickable(elem) || hasTabIndex(elem) || hasOnClick(elem) || seemsClickable(elem, cs));
+  }
+  function isDisabled(elem) {
+    return elem.getAttribute("aria-disabled") === "true" || elem.hasAttribute("disabled");
+  }
+  function isNativeClickable(elem) {
+    const clickableTags = [
+      "A",
+      "BUTTON",
+      "INPUT",
+      "SELECT",
+      "TEXTAREA",
+      "LABEL",
+      "SUMMARY"
+    ];
+    return clickableTags.includes(elem.tagName);
+  }
+  function hasTabIndex(elem) {
+    return elem.hasAttribute("tabindex");
+  }
+  function hasOnClick(elem) {
+    return elem instanceof HTMLElement && typeof elem.onclick === "function";
+  }
+  function seemsClickable(elem, cs) {
+    return elem.matches("a,button,[role=button],[onclick]") || cs.cursor === "pointer";
+  }
+
+  // src/core/findCloseCandidates/preFilter.ts
+  var MAX_HEIGHT = 200;
+  var MIN_SIZE = 0;
+  function preFilter(elem) {
+    const rect = elem.getBoundingClientRect();
+    return isProperSize(rect) && isOnScreen(rect) && !isSVGComponent(elem) && !isHidden(elem);
+  }
+  function isOnScreen(rect) {
+    if (rect.bottom < 0 || rect.top > window.innerHeight) return false;
+    if (rect.right < 0 || rect.left > window.innerWidth) return false;
+    return true;
+  }
+  function isProperSize(rect) {
+    if (
+      /*rect.width >= MAX_WIDTH ||*/
+      rect.height >= MAX_HEIGHT
+    ) return false;
+    if (rect.width <= MIN_SIZE || rect.height <= MIN_SIZE) return false;
+    return true;
+  }
+  function isHidden(elem) {
+    const cs = getComputedStyle(elem);
+    return cs.display === "none" || cs.visibility === "hidden" || +cs.opacity === 0;
+  }
+  function isSVGComponent(elem) {
+    return elem instanceof SVGElement && !(elem instanceof SVGSVGElement);
+  }
+
+  // src/core/findCloseCandidates/index.ts
+  var MIN_SCORE = 65;
+  function findCloseCandidatesDeep(root = document, offsetLeft = 0, offsetTop = 0, depth = 0) {
+    const results = findCloseCandidates(root).map((c) => ({
+      ...c,
+      offsetLeft,
+      offsetTop
+    }));
+    if (depth >= 6) return results;
+    for (const frame of root.querySelectorAll("iframe")) {
+      let doc = null;
+      try {
+        doc = frame.contentDocument;
+      } catch {
+        doc = null;
+      }
+      if (!doc) continue;
+      const r = frame.getBoundingClientRect();
+      results.push(
+        ...findCloseCandidatesDeep(
+          doc,
+          offsetLeft + r.left,
+          offsetTop + r.top,
+          depth + 1
+        )
+      );
+    }
+    return results.sort((a, b) => b.score - a.score);
+  }
+  function findCloseCandidates(root = document) {
+    const elems = [...root.querySelectorAll("*")];
+    const fixedCache = /* @__PURE__ */ new WeakMap();
+    const scored = elems.filter(preFilter).map((elem) => ({
+      elem,
+      ...getScoreAndReason(elem, fixedCache),
+      kind: "element"
+    })).filter((c) => c.score >= MIN_SCORE).filter((c) => c.hasKeyRule).sort((a, b) => b.score - a.score);
+    const deduped = scored.filter(
+      (outer) => !scored.some(
+        (inner) => inner !== outer && outer.elem.contains(inner.elem)
+      )
+    );
+    return deduped;
+  }
+
+  // src/core/fire.ts
+  function fire(elem) {
+    const win = elem.ownerDocument.defaultView;
+    if (!win) return false;
+    const rect = elem.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return false;
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    const W = win;
+    const P = W.PointerEvent;
+    const M = W.MouseEvent;
+    const base = {
+      bubbles: true,
+      // 親へ伝播するようにする
+      cancelable: true,
+      // preventDefault()できるようにする
+      composed: true,
+      // Shadow DOMの外側まで伝播する
+      view: win,
+      clientX: x,
+      // ビューポートの座標
+      clientY: y,
+      screenX: x + win.screenX,
+      // だいたいのモニターの位置
+      screenY: y + win.screenY,
+      button: 0
+      // 左ボタン
+    };
+    const ptr = {
+      ...base,
+      pointerId: 1,
+      pointerType: "mouse",
+      isPrimary: true,
+      width: 1,
+      height: 1
+    };
+    return click({
+      target: elem,
+      pointerEventDispatcher: (t, c) => P ? elem.dispatchEvent(new P(t, { ...ptr, ...c })) : true,
+      mouseEventDispatcher: (t, c) => elem.dispatchEvent(new M(t, { ...base, ...c })),
+      isPointerEventSupported: !!P
+    });
+  }
+  function click({
+    target: elem,
+    pointerEventDispatcher: p,
+    mouseEventDispatcher: m,
+    isPointerEventSupported: P
+  }) {
+    p("pointerover", { buttons: 0 });
+    m("mouseover", { buttons: 0 });
+    p("pointermove", { button: -1, buttons: 0 });
+    m("mousemove", { buttons: 0 });
+    const pointerDownOk = p("pointerdown", { buttons: 1, pressure: 0.5 });
+    const mouseDownOk = pointerDownOk ? m("mousedown", { buttons: 1, detail: 1 }) : true;
+    if (pointerDownOk && mouseDownOk && "focus" in elem) {
+      elem.focus({ preventScroll: true });
+    }
+    p("pointerup", { buttons: 0, pressure: 0 });
+    if (pointerDownOk) m("mouseup", { buttons: 0, detail: 1 });
+    const clickInit = { buttons: 0, detail: 1 };
+    return P ? p("click", clickInit) : m("click", clickInit);
+  }
+
+  // src/ui/common.ts
+  var RETICLE_ICON = `<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="9" /><circle cx="16" cy="16" r="4" /><line x1="16" y1="2" x2="16" y2="12" stroke-linecap="round"/><line x1="16" y1="20" x2="16" y2="30" stroke-linecap="round"/><line x1="2" y1="16" x2="12" y2="16" stroke-linecap="round"/><line x1="20" y1="16" x2="30" y2="16" stroke-linecap="round"/></svg>`;
+
+  // src/ui/controler/config.ts
+  var CTRL_ICON_SIZE = 48;
+  var CTRL_MARGIN = 8;
+
+  // src/ui/controler/icon.css
+  var icon_default = ".ctrl-icon{--main-color: #ff3f35;--sub-color: #000;--ctrl-icon-size: 48px;width:var(--ctrl-icon-size);height:var(--ctrl-icon-size);box-sizing:border-box;position:fixed;padding:2px;border:2px solid var(--main-color);border-radius:50%;background:var(--sub-color);color:var(--main-color);display:grid;place-items:center;pointer-events:auto;opacity:.7;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;box-shadow:0 2px 8px #0000004d;transition:opacity .15s,transform .15s cubic-bezier(.3,1.4,.5,1)}.ctrl-icon:hover,.ctrl-icon:focus-visible,.ctrl-icon.dragging{opacity:1;transform:scale(1.1)}.ctrl-icon:active{transform:scale(1)}.ctrl-icon.dragging{transform:scale(1);cursor:grabbing}.ctrl-icon.snapping{transition:left .2s ease-out,top .2s ease-out,opacity .15s}.ctrl-icon[hidden]{display:none}.ctrl-icon svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:2}\n";
+
+  // src/ui/controler/icon.ts
+  var DRAG_THRESHOLD = 6;
+  var CNS = {
+    button: "ctrl-icon",
+    dragging: "dragging",
+    snapping: "snapping"
+  };
+  var clamp = (v, min, max) => Math.min(Math.max(v, min), max);
+  function createCtrlIcon(opts) {
+    const style = document.createElement("style");
+    {
+      style.textContent = icon_default;
+    }
+    const btn = document.createElement("button");
+    {
+      btn.type = "button";
+      btn.className = CNS.button;
+      btn.style.setProperty("--ctrl-icon-size", `${CTRL_ICON_SIZE}px`);
+      btn.setAttribute("aria-label", "\u5E83\u544A\u306E\u9589\u3058\u308B\u30DC\u30BF\u30F3\u3092\u63A2\u3059");
+      btn.innerHTML = RETICLE_ICON;
+    }
+    opts.root.append(style, btn);
+    const position = initPosition(btn, opts.initial);
+    setDndBehavior(
+      btn,
+      position,
+      opts.onTap,
+      () => {
+        opts.onMoveStart?.();
+      },
+      (pos) => {
+        position.ratio = pos;
+        opts.onMoveEnd?.(pos);
+      }
+    );
+    const cleanAdjust = setAdjustOnResize(btn, position);
+    return {
+      getCenter: position.getCenter,
+      setVisible(visible) {
+        btn.hidden = !visible;
+      },
+      destroy() {
+        cleanAdjust();
+        style.remove();
+        btn.remove();
+      }
+    };
+  }
+  function initPosition(btn, initRatio) {
+    let ratio = initRatio ?? { x: 1, y: 0.75 };
+    const range = () => ({
+      maxX: window.innerWidth - CTRL_ICON_SIZE - CTRL_MARGIN,
+      maxY: window.innerHeight - CTRL_ICON_SIZE - CTRL_MARGIN
+    });
+    let target = { left: 0, top: 0 };
+    const setPx = (left, top) => {
+      const { maxX, maxY } = range();
+      target = {
+        left: clamp(left, CTRL_MARGIN, maxX),
+        top: clamp(top, CTRL_MARGIN, maxY)
+      };
+      btn.style.left = `${target.left}px`;
+      btn.style.top = `${target.top}px`;
+    };
+    const getCenter = () => ({
+      x: target.left + CTRL_ICON_SIZE / 2,
+      y: target.top + CTRL_ICON_SIZE / 2
+    });
+    const placeFromRatio = () => {
+      const { maxX, maxY } = range();
+      setPx(
+        CTRL_MARGIN + ratio.x * (maxX - CTRL_MARGIN),
+        CTRL_MARGIN + ratio.y * (maxY - CTRL_MARGIN)
+      );
+    };
+    const ratioFromPx = () => {
+      const { maxX, maxY } = range();
+      const r = btn.getBoundingClientRect();
+      return {
+        x: maxX > CTRL_MARGIN ? (r.left - CTRL_MARGIN) / (maxX - CTRL_MARGIN) : 0,
+        y: maxY > CTRL_MARGIN ? (r.top - CTRL_MARGIN) / (maxY - CTRL_MARGIN) : 0
+      };
+    };
+    placeFromRatio();
+    return {
+      ratioFromPx,
+      placeFromRatio,
+      getCenter,
+      setPx,
+      range,
+      ratio
+    };
+  }
+  function setDndBehavior(btn, position, onTap, onMoveStart, onMoveEnd) {
+    let start = null;
+    let dragging = false;
+    let justDragged = false;
+    const pointerDownHandler = (e) => {
+      if (e.button !== 0) return;
+      btn.setPointerCapture(e.pointerId);
+      const r = btn.getBoundingClientRect();
+      start = { px: e.clientX, py: e.clientY, left: r.left, top: r.top };
+      dragging = false;
+    };
+    const startDrag = (e) => {
+      if (!start) return;
+      const dx = e.clientX - start.px;
+      const dy = e.clientY - start.py;
+      if (!dragging && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+      dragging = true;
+      btn.classList.add(CNS.dragging);
+      position.setPx(start.left + dx, start.top + dy);
+      onMoveStart?.();
+    };
+    const endDrag = (e) => {
+      if (!start) return;
+      if (btn.hasPointerCapture(e.pointerId))
+        btn.releasePointerCapture(e.pointerId);
+      start = null;
+      if (!dragging) return;
+      dragging = false;
+      justDragged = true;
+      btn.classList.remove(CNS.dragging);
+      {
+        const { maxX } = position.range();
+        const r = btn.getBoundingClientRect();
+        const toLeft = r.left + CTRL_ICON_SIZE / 2 < window.innerWidth / 2;
+        btn.classList.add(CNS.snapping);
+        position.setPx(toLeft ? CTRL_MARGIN : maxX, r.top);
+        setTimeout(() => btn.classList.remove(CNS.snapping), 200);
+        position.ratio = { ...position.ratioFromPx(), x: toLeft ? 0 : 1 };
+      }
+      onMoveEnd?.(position.ratio);
+    };
+    btn.addEventListener("pointerdown", pointerDownHandler);
+    btn.addEventListener("pointermove", startDrag);
+    btn.addEventListener("pointerup", endDrag);
+    btn.addEventListener("pointercancel", endDrag);
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (dragging) return;
+      if (justDragged) {
+        justDragged = false;
+        return;
+      }
+      onTap();
+    });
+  }
+  function setAdjustOnResize(btn, position) {
+    const onResize = () => position.placeFromRatio();
+    const onFullscreen = () => {
+      btn.hidden = !!document.fullscreenElement;
+    };
+    window.addEventListener("resize", onResize);
+    document.addEventListener("fullscreenchange", onFullscreen);
+    return () => {
+      window.removeEventListener("resize", onResize);
+      document.removeEventListener("fullscreenchange", onFullscreen);
+    };
+  }
+
+  // src/ui/controler/menu.css
+  var menu_default = ".menu{position:fixed;width:0;height:0;pointer-events:none}.action-btn{--action-btn-size: 60px;position:absolute;margin:calc(-.5 * var(--action-btn-size)) 0 0 calc(-.5 * var(--action-btn-size));left:0;top:0;width:var(--action-btn-size);height:var(--action-btn-size);padding:1px;box-sizing:border-box;border-radius:50%;border:2px solid gray;background:#000;color:#fff;font-family:Arial Black,sans-serif;font-weight:700;font-size:calc(var(--action-btn-size) * .3);cursor:pointer;-webkit-tap-highlight-color:transparent;transform:rotate(var(--action-btn-angle)) translate(0) scale(.3);opacity:0;pointer-events:none;transition:transform .25s cubic-bezier(.3,1.4,.5,1),opacity .2s,scale .2s cubic-bezier(.3,1.4,.5,1)}.action-btn.action-btn-fire{background-color:#000;color:#ff3f35;border:2px solid #ff3f35;font-size:calc(var(--action-btn-size) * .45);--fire-btn-size: calc(var(--action-btn-size) * 1.6);width:var(--fire-btn-size);height:var(--fire-btn-size);margin:calc(-.5 * var(--fire-btn-size)) 0 0 calc(-.5 * var(--fire-btn-size))}.action-btn:hover,.action-btn:focus-visible{scale:1.2}.action-btn:active{scale:1}.menu.open .action-btn:not(.action-btn-fire){transform:rotate(var(--action-btn-angle)) translate(var(--fan-radius)) scale(1);opacity:1;pointer-events:auto}.menu.open .action-btn.action-btn-fire{transform:rotate(var(--action-btn-angle)) translate(calc(var(--fan-radius) + (var(--fire-btn-size) - var(--action-btn-size)) / 2)) scale(1);opacity:1;pointer-events:auto}.action-btn-inner{display:grid;place-items:center;width:100%;height:100%;transform:rotate(calc(-1 * var(--action-btn-angle)))}.menu.open .action-btn:nth-child(2){transition-delay:.03s}.menu.open .action-btn:nth-child(3){transition-delay:.06s}@media(prefers-reduced-motion:reduce){.action-btn{transition:opacity .15s}}\n";
+
+  // src/ui/controler/menu.ts
+  var SPREAD_DEG = {
+    corner: 100,
+    side: 160
+  };
+  var ACTION_BTN_SIZE = 48;
+  var FIRE_BTN_RATIO = 1.5;
+  var FAN_RADIUS = CTRL_ICON_SIZE / 2 + ACTION_BTN_SIZE * FIRE_BTN_RATIO / 2 + 4;
+  var CNS2 = {
+    menu: "menu",
+    open: "open",
+    actionBtn: "action-btn",
+    actionBtnInner: "action-btn-inner"
+  };
+  function createMenu(opts) {
+    const style = document.createElement("style");
+    style.textContent = menu_default;
+    opts.root.appendChild(style);
+    const menu = document.createElement("div");
+    menu.className = CNS2.menu;
+    menu.style.setProperty("--fan-radius", `${FAN_RADIUS}px`);
+    opts.root.appendChild(menu);
+    const actionBtns = opts.actions.map(
+      (action) => createActionBtn({
+        root: menu,
+        ...action,
+        onClick: () => {
+          action.onClick();
+          opts.onAction?.();
+        }
+      })
+    );
+    let direction = 180;
+    let spread = "side";
+    const simplifyAngle = (angle) => {
+      while (angle < 0) {
+        angle += 360;
+      }
+      while (angle >= 360) {
+        angle -= 360;
+      }
+      return angle;
+    };
+    const angleToQuadrant = (angle) => {
+      const simplified = simplifyAngle(angle);
+      if (simplified >= 0 && simplified < 90) {
+        return 1;
+      }
+      if (simplified >= 90 && simplified < 180) {
+        return 2;
+      }
+      if (simplified >= 180 && simplified < 270) {
+        return 3;
+      }
+      return 4;
+    };
+    const deriveSimpleDirection = (directionQuadrant) => {
+      if (spread === "corner") {
+        switch (directionQuadrant) {
+          case 1:
+            return 45;
+          case 2:
+            return 135;
+          case 3:
+            return 225;
+          case 4:
+            return 315;
+        }
+      } else {
+        switch (directionQuadrant) {
+          case 1:
+            return 0;
+          case 2:
+            return 180;
+          case 3:
+            return 180;
+          case 4:
+            return 0;
+        }
+      }
+    };
+    const layout = () => {
+      const n = actionBtns.length;
+      const total = SPREAD_DEG[spread];
+      const d = deriveSimpleDirection(angleToQuadrant(direction));
+      actionBtns.forEach((btn, i) => {
+        const t = n === 1 ? 0 : i / (n - 1) * 2 - 1;
+        btn.updateAngle(d + t * total / 2);
+      });
+    };
+    layout();
+    return {
+      setOpen(open) {
+        menu.classList.toggle(CNS2.open, open);
+      },
+      isOpen() {
+        return menu.classList.contains(CNS2.open);
+      },
+      setCenter(x, y) {
+        menu.style.left = `${x}px`;
+        menu.style.top = `${y}px`;
+      },
+      updateMenuDirection(angleDeg) {
+        direction = simplifyAngle(angleDeg);
+        layout();
+      },
+      updateMenuSpreadType(type) {
+        spread = type;
+        layout();
+      },
+      destroy() {
+        actionBtns.forEach((btn) => btn.destroy());
+        menu.remove();
+        style.remove();
+      }
+    };
+  }
+  function createActionBtn(opts) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.classList.add(opts.className, CNS2.actionBtn);
+    btn.setAttribute("aria-label", opts.text);
+    btn.style.setProperty("--action-btn-size", `${ACTION_BTN_SIZE}px`);
+    btn.style.setProperty(
+      "--fire-btn-size",
+      `${ACTION_BTN_SIZE * FIRE_BTN_RATIO}px`
+    );
+    btn.style.setProperty("--action-btn-angle", "0deg");
+    const inner = document.createElement("span");
+    inner.className = CNS2.actionBtnInner;
+    inner.textContent = opts.text;
+    btn.appendChild(inner);
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      opts.onClick();
+    });
+    opts.root.appendChild(btn);
+    return {
+      updateAngle(angleDeg) {
+        btn.style.setProperty("--action-btn-angle", `${angleDeg}deg`);
+      },
+      destroy() {
+        btn.remove();
+      }
+    };
+  }
+
+  // src/ui/controler/index.ts
+  function createControler(opts) {
+    const menu = createMenu({
+      root: opts.root,
+      actions: opts.actions
+    });
+    let opening = false;
+    const openMenu = async () => {
+      if (menu.isOpen() || opening) return;
+      opening = true;
+      try {
+        const canOpen = await opts.beforeOpen?.() ?? true;
+        if (!canOpen) return;
+        syncMenu(icon, menu);
+        menu.setOpen(true);
+        opts.onOpen?.();
+      } finally {
+        opening = false;
+      }
+    };
+    const closeMenu = () => {
+      if (!menu.isOpen()) return;
+      menu.setOpen(false);
+      opts.onClose?.();
+    };
+    const icon = createCtrlIcon({
+      root: opts.root,
+      // void は 関数の返り値を無視して強制的にundefinedにする演算子
+      onTap: () => menu.isOpen() ? closeMenu() : void openMenu(),
+      onMoveStart: () => {
+        if (menu.isOpen()) {
+          closeMenu();
+        }
+      }
+    });
+    syncMenu(icon, menu);
+    return {
+      open: openMenu,
+      close: closeMenu,
+      setVisible(visible) {
+        icon.setVisible(visible);
+        menu.setOpen(false);
+      },
+      destroy() {
+        icon.destroy();
+        menu.destroy();
+      }
+    };
+  }
+  function syncMenu(icon, menu) {
+    const r = icon.getCenter();
+    const iconX = r.x;
+    const iconY = r.y;
+    menu.setCenter(iconX, iconY);
+    menu.updateMenuDirection(
+      Math.atan2(innerHeight / 2 - iconY, innerWidth / 2 - iconX) * 180 / Math.PI
+    );
+    menu.updateMenuSpreadType(
+      iconY < 120 || iconY > innerHeight - 120 ? "corner" : "side"
+    );
+  }
+
+  // src/ui/ui.css
+  var ui_default = "";
+
+  // src/ui/host.ts
+  var MAX_Z = 2147483647;
+  function createUiHost() {
+    const host = document.createElement("div");
+    host.setAttribute("data-close-sniper", "");
+    host.style.cssText = `position:fixed; inset:0; z-index:${MAX_Z}; pointer-events:none;`;
+    const root = host.attachShadow({ mode: "open" });
+    const style = document.createElement("style");
+    style.textContent = ui_default;
+    root.appendChild(style);
+    document.documentElement.appendChild(host);
+    return {
+      appendChild(el) {
+        root.appendChild(el);
+      },
+      get root() {
+        return root;
+      },
+      destroy() {
+        host.remove();
+      }
+    };
+  }
+
+  // src/ui/reticle.css
+  var reticle_default = ".reticle{position:fixed;width:64px;height:64px;transform:translate(-50%,-50%);pointer-events:none}.reticle svg{--stroke-color: #ff3f35;--shadow-color: #000000;width:100%;height:100%;fill:none;stroke:var(--stroke-color);stroke-width:1.5;filter:drop-shadow(1px 0 0 var(--shadow-color)) drop-shadow(-1px 0 0 var(--shadow-color)) drop-shadow(0 1px 0 var(--shadow-color)) drop-shadow(0 -1px 0 var(--shadow-color));animation:lock-on .35s ease-out,breathe 1.2s ease-in-out .35s infinite}@keyframes lock-on{0%{transform:scale(2.2) rotate(-90deg);opacity:0}to{transform:scale(1) rotate(0);opacity:1}}@keyframes breathe{50%{transform:scale(2);opacity:75%}}@media(prefers-reduced-motion:reduce){.reticle svg{animation:none}}\n";
+
+  // src/ui/reticle.ts
+  function createReticle(opts) {
+    const style = document.createElement("style");
+    style.textContent = reticle_default;
+    opts.root.appendChild(style);
+    const reticle = document.createElement("div");
+    reticle.className = "reticle";
+    reticle.style.left = `${opts.xPx}px`;
+    reticle.style.top = `${opts.yPx}px`;
+    reticle.innerHTML = RETICLE_ICON;
+    opts.root.appendChild(reticle);
+    return {
+      setVisible(visible) {
+        reticle.hidden = !visible;
+      },
+      updatePositionFromPx(x, y) {
+        reticle.style.left = `${x}px`;
+        reticle.style.top = `${y}px`;
+      },
+      destroy() {
+        reticle.remove();
+      }
+    };
+  }
+
+  // src/ui/toast.css
+  var toast_default = ".toast{position:fixed;left:50%;bottom:24px;translate:-50% 0;background:#00000080;color:#fff;-webkit-text-stroke:3px #000;paint-order:stroke fill;font:16px sans-serif;padding:8px 14px;border-radius:8px;animation:toast-pop .2s cubic-bezier(.23,.81,.59,1.47)}@keyframes toast-pop{0%{transform:translateY(200%);opacity:0}to{transform:translateY(0);opacity:1}}.logo-on-toast{position:absolute;top:-10px;left:-10px;rotate:-15deg;width:30px;height:30px;margin-right:6px}.logo-on-toast>svg{--stroke-color: #ff3f35;--shadow-color: black;width:100%;height:100%;fill:none;stroke:var(--stroke-color);stroke-width:2;filter:drop-shadow(1px 0 0 var(--shadow-color)) drop-shadow(-1px 0 0 var(--shadow-color)) drop-shadow(0 1px 0 var(--shadow-color)) drop-shadow(0 -1px 0 var(--shadow-color))}\n";
+
+  // src/ui/toast.ts
+  var TOAST_CLASS_NAME = "toast";
+  function popToast(opt) {
+    const style = document.createElement("style");
+    style.textContent = toast_default;
+    opt.root.appendChild(style);
+    const toast = document.createElement("div");
+    toast.classList.add(TOAST_CLASS_NAME);
+    toast.textContent = opt.msg;
+    const logo = document.createElement("span");
+    logo.classList.add("logo-on-toast");
+    logo.innerHTML = RETICLE_ICON;
+    toast.appendChild(logo);
+    opt.root.appendChild(toast);
+    setTimeout(() => {
+      toast.remove();
+    }, opt.durationMs ?? 3e3);
+  }
+
+  // src/candidate-marker.css
+  var candidate_marker_default = ".close-sniper-candidate{outline:4px solid #f0cc00!important;outline-offset:2px!important;box-shadow:0 0 0 10px #000!important}\n";
+
+  // src/app/reticleManager.ts
+  var ReticleManager = class {
+    reticle = null;
+    rafId = null;
+    stopTracking = null;
+    //** すでに存在する照準を破棄し、新しい照準を生成する */
+    setTarget(c, root) {
+      this.clear();
+      const pos = this.elemCenter(c);
+      if (!pos) return;
+      this.reticle = createReticle({
+        root,
+        xPx: pos.x,
+        yPx: pos.y
+      });
+      this.startTracking(c);
+    }
+    clear() {
+      this.stopTracking?.();
+      this.stopTracking = null;
+      this.reticle?.destroy();
+      this.reticle = null;
+    }
+    /** 要素の中心を、トップのビューポート座標で返す（iframeの入れ子にも対応） */
+    elemCenter(c) {
+      const elem = c.elem;
+      if (!elem.isConnected) return null;
+      const r = elem.getBoundingClientRect();
+      let x = r.left + r.width / 2;
+      let y = r.top + r.height / 2;
+      let win = elem.ownerDocument.defaultView;
+      while (win && win !== window && win.frameElement) {
+        const frame = win.frameElement;
+        const fr = frame.getBoundingClientRect();
+        x += fr.left + frame.clientLeft;
+        y += fr.top + frame.clientTop;
+        win = win.parent;
+      }
+      return { x, y };
+    }
+    startTracking(c) {
+      const update = () => {
+        if (this.rafId !== null) return;
+        this.rafId = requestAnimationFrame(() => {
+          this.rafId = null;
+          const pos = this.elemCenter(c);
+          if (pos) {
+            this.reticle?.updatePositionFromPx(pos.x, pos.y);
+          } else {
+            this.clear();
+          }
+        });
+      };
+      const wins = [];
+      let w = c.elem.ownerDocument.defaultView;
+      while (w) {
+        wins.push(w);
+        if (w === window || !w.frameElement) break;
+        w = w.parent;
+      }
+      const opts = { capture: true, passive: true };
+      for (const win of wins) {
+        win.addEventListener("scroll", update, opts);
+        win.addEventListener("resize", update, opts);
+      }
+      this.stopTracking = () => {
+        for (const win of wins) {
+          win.removeEventListener("scroll", update, opts);
+          win.removeEventListener("resize", update, opts);
+        }
+        if (this.rafId !== null) cancelAnimationFrame(this.rafId);
+        this.rafId = null;
+      };
+    }
+  };
+
+  // src/app/closeCandidatesManager.ts
+  var CloseCandidatesManager = class {
+    candidates = null;
+    focusedIdx = 0;
+    onClearCandidates = null;
+    onAfterRefresh = null;
+    onSetFocus = null;
+    constructor({
+      refreshOnInit = false,
+      onClearCandidates,
+      onAfterRefresh,
+      onSetFocus: onChangeFocus
+    } = {}) {
+      this.onClearCandidates = onClearCandidates ?? null;
+      this.onAfterRefresh = onAfterRefresh ?? null;
+      this.onSetFocus = onChangeFocus ?? null;
+      if (refreshOnInit) this.refreshCandidates();
+    }
+    /*** 検索または候補を更新する
+     * @param shouldExclude 候補を除外する関数。trueを返すと除外される
+     * @return 見つかった候補の数
+     */
+    refreshCandidates(shouldExclude) {
+      this.clearCandidates();
+      const rawList = findCloseCandidatesDeep();
+      const cList = shouldExclude ? rawList.filter((c) => !shouldExclude(c)) : rawList;
+      if (cList.length === 0) return 0;
+      this.candidates = cList;
+      this.focusedIdx = 0;
+      this.onAfterRefresh?.(this.candidates);
+      this.onSetFocus?.(this.focusedCandidate);
+      return this.candidates.length;
+    }
+    clearCandidates() {
+      if (!this.candidates) return;
+      this.onClearCandidates?.(this.candidates);
+      this.candidates = null;
+      this.focusedIdx = 0;
+    }
+    /*** 現在の候補の中で、次の候補にフォーカスを移す
+     * @return フォーカスされた候補、candidatesが空ならnull
+     */
+    setFocusToNextCandidate() {
+      if (!this.candidates) return null;
+      const lastIdx = this.candidates.length - 1;
+      const nextIdx = this.focusedIdx + 1;
+      this.focusedIdx = nextIdx > lastIdx ? 0 : nextIdx;
+      this.onSetFocus?.(this.focusedCandidate);
+      return this.focusedCandidate;
+    }
+    setFocusToPrevCandidate() {
+      if (!this.candidates) return null;
+      const lastIdx = this.candidates.length - 1;
+      const prevIdx = this.focusedIdx - 1;
+      this.focusedIdx = prevIdx < 0 ? lastIdx : prevIdx;
+      this.onSetFocus?.(this.focusedCandidate);
+      return this.focusedCandidate;
+    }
+    get focusedCandidate() {
+      return this.candidates?.[this.focusedIdx] ?? null;
+    }
+    get allCandidates() {
+      return this.candidates;
+    }
+    get candidateCount() {
+      return this.candidates?.length ?? 0;
+    }
+    get hasCandidates() {
+      return this.candidates !== null && this.candidates.length > 0;
+    }
+  };
+
+  // src/dev.ts
+  var CloseSniper = class {
+    uiHost;
+    ctrl = null;
+    rm;
+    // rmの処理はすべてccmのハンドラ内で行うようにする
+    ccm;
+    firedElems = /* @__PURE__ */ new WeakSet();
+    constructor() {
+      this.injectStyles();
+      this.uiHost = createUiHost();
+      this.rm = new ReticleManager();
+      this.ccm = new CloseCandidatesManager({
+        refreshOnInit: false,
+        // 以下のハンドラはアロー関数でないとthisの対象がCloseSniperにならないので注意
+        onAfterRefresh: (candidates) => {
+          candidates.forEach((c) => {
+            c.elem.classList.add("close-sniper-candidate");
+          });
+        },
+        onClearCandidates: (candidates) => {
+          candidates.forEach((c) => {
+            c.elem.classList.remove("close-sniper-candidate");
+          });
+          this.rm.clear();
+        },
+        onSetFocus: (candidate) => {
+          if (candidate) {
+            this.rm.setTarget(candidate, this.uiHost.root);
+          } else {
+            this.rm.clear();
+          }
+        }
+      });
+      this.ctrl = createControler({
+        root: this.uiHost.root,
+        beforeOpen: () => {
+          this.ccm.refreshCandidates();
+          this.firedElems = /* @__PURE__ */ new WeakSet();
+          if (this.ccm.hasCandidates) {
+            popToast({
+              root: this.uiHost.root,
+              msg: `\u5019\u88DC\u3092 ${this.ccm.candidateCount}\u4EF6 \u898B\u3064\u3051\u307E\u3057\u305F`
+            });
+            console.table(
+              this.ccm.allCandidates?.map((c) => ({
+                tag: c.elem.tagName,
+                score: c.score,
+                reason: c.reasons.join(", "),
+                elem: c.elem,
+                text: c.elem.innerText
+              }))
+            );
+            return true;
+          } else {
+            popToast({
+              root: this.uiHost.root,
+              msg: "\u5019\u88DC\u304C\u898B\u3064\u304B\u308A\u307E\u305B\u3093\u3067\u3057\u305F"
+            });
+            return false;
+          }
+        },
+        onClose: () => {
+          this.ccm.clearCandidates();
+        },
+        actions: [
+          {
+            text: "prev",
+            className: "action-btn-prev",
+            onClick: () => {
+              this.ccm.setFocusToPrevCandidate();
+            }
+          },
+          {
+            text: "FIRE!",
+            className: "action-btn-fire",
+            onClick: () => {
+              const c = this.ccm.focusedCandidate;
+              if (c) {
+                fire(c.elem);
+                this.firedElems.add(c.elem);
+              }
+              const cNum = this.ccm.refreshCandidates(
+                (c2) => this.firedElems.has(c2.elem)
+              );
+              if (cNum === 0) {
+                this.ctrl?.close();
+                popToast({
+                  root: this.uiHost.root,
+                  msg: "\u3059\u3079\u3066\u306E\u5019\u88DC\u306B\u75DB\u6483\u3092\u4E0E\u3048\u307E\u3057\u305F"
+                });
+              }
+            }
+          },
+          {
+            text: "next",
+            className: "action-btn-next",
+            onClick: () => {
+              this.ccm.setFocusToNextCandidate();
+            }
+          }
+        ]
+      });
+      popToast({
+        root: this.uiHost.root,
+        msg: "\u60AA\u8CEA\u306A\u5E83\u544A\u306B\u5BFE\u3057\u3066\u5F37\u70C8\u306A\u4E0D\u6E80\u3068\u65AD\u56FA\u305F\u308B\u53CD\u5BFE\u3092\u8868\u660E"
+      });
+    }
+    injectStyles() {
+      const style = document.createElement("style");
+      style.textContent = candidate_marker_default;
+      document.head.appendChild(style);
+    }
+  };
+  new CloseSniper();
+})();

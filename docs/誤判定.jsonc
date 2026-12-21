@@ -1,0 +1,45 @@
+[
+  // ボタンじゃないのにボタン判定された奴ら
+  {
+    "score": 60,
+    "tag": "A",
+    "text": "トップ",
+    "reasons": "祖先にposition:fixed/sticky(25) / クリック可能な要素(20) / 枠の隅に配置されている(15)",
+  },
+  {
+    "score": 60,
+    "tag": "A",
+    "text": "おすすめ",
+    "reasons": "祖先にposition:fixed/sticky(25) / クリック可能な要素(20) / 枠の隅に配置されている(15)",
+  },
+  {
+    "score": 60,
+    "tag": "A",
+    "text": "総合",
+    "reasons": "祖先にposition:fixed/sticky(25) / クリック可能な要素(20) / 枠の隅に配置されている(15)",
+  },
+  {
+    "score": 60,
+    "tag": "INPUT",
+    "text": "",
+    "reasons": "祖先にposition:fixed/sticky(25) / クリック可能な要素(20) / 枠の隅に配置されている(15)",
+  },
+  {
+    "score": 60,
+    "tag": "SPAN",
+    "text": "Mute",
+    "reasons": "祖先にposition:fixed/sticky(25) / クリック可能な要素(20) / 枠の隅に配置されている(15)",
+  },
+  {
+    "score": 60,
+    "tag": "BUTTON",
+    "text": "PausePlay",
+    "reasons": "祖先にposition:fixed/sticky(25) / クリック可能な要素(20) / 枠の隅に配置されている(15)",
+  },
+  {
+    "score": 60,
+    "tag": "DIV",
+    "text": "arrow_forw",
+    "reasons": "祖先にposition:fixed/sticky(25) / クリック可能な要素(20) / 枠の隅に配置されている(15)",
+  },
+]

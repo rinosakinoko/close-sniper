@@ -1,0 +1,86 @@
+import { createCtrlIcon, type CtrlIcon } from "./icon.js";
+import { createMenu, type ActionDef, type Menu } from "./menu.js";
+
+export type ControlerOptions = {
+  root: ShadowRoot;
+  actions: ActionDef[];
+
+  // throw erroはしないで。
+  beforeOpen?: () => boolean | Promise<boolean>; // メニューを開く前に呼ばれる。false を返すと開かない
+  onOpen?: () => void;
+  onClose?: () => void;
+};
+export type Controler = {
+  open(): Promise<void>;
+  close(): void;
+  setVisible(visible: boolean): void;
+  destroy(): void;
+};
+
+export function createControler(opts: ControlerOptions): Controler {
+  const menu = createMenu({
+    root: opts.root,
+    actions: opts.actions,
+  });
+
+  let opening = false; // 連打で2重に開かないようにするためのフラグ
+  const openMenu = async () => {
+    if (menu.isOpen() || opening) return;
+    opening = true;
+    try {
+      const canOpen = (await opts.beforeOpen?.()) ?? true;
+      if (!canOpen) return;
+      syncMenu(icon, menu); // アイコンの位置が変わっている可能性があるので、開く前に位置を同期しておく
+      menu.setOpen(true);
+      opts.onOpen?.();
+    } finally {
+      opening = false;
+    }
+  };
+
+  const closeMenu = () => {
+    if (!menu.isOpen()) return;
+    menu.setOpen(false);
+    opts.onClose?.();
+  };
+
+  const icon = createCtrlIcon({
+    root: opts.root,
+    // void は 関数の返り値を無視して強制的にundefinedにする演算子
+    onTap: () => (menu.isOpen() ? closeMenu() : void openMenu()),
+    onMoveStart: () => {
+      if (menu.isOpen()) {
+        closeMenu();
+      }
+    },
+  });
+
+  syncMenu(icon, menu);
+
+  return {
+    open: openMenu,
+    close: closeMenu,
+    setVisible(visible) {
+      icon.setVisible(visible);
+      menu.setOpen(false); // アイコンの非表示切り替え時は問答無用で閉じる
+    },
+    destroy() {
+      icon.destroy();
+      menu.destroy();
+    },
+  };
+}
+
+function syncMenu(icon: CtrlIcon, menu: Menu) {
+  const r = icon.getCenter();
+  const iconX = r.x;
+  const iconY = r.y;
+  menu.setCenter(iconX, iconY);
+  menu.updateMenuDirection(
+    (Math.atan2(innerHeight / 2 - iconY, innerWidth / 2 - iconX) * 180) /
+      Math.PI,
+  );
+  menu.updateMenuSpreadType(
+    iconY < 120 || iconY > innerHeight - 120 ? "corner" : "side",
+  );
+}

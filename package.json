@@ -1,0 +1,19 @@
+{
+  "name": "close-sniper",
+  "version": "0.1.0",
+  "description": "広告の閉じるボタンを秒で見つけて撃ち抜きます",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rinosakinoko/close-sniper.git"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "node dev.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

@@ -1,0 +1,36 @@
+.ctrl-bar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 48px;
+  background-color: rgba(0, 0, 0, 0.7);
+  display: flex;
+  flex-direction: row;
+  justify-content: center;
+  align-items: center;
+}
+
+.ctrl-bar button {
+  pointer-events: auto; /* hostはnoneなのでそれをautoで上書きして押せるようにする */
+  width: 48px;
+  height: 48px;
+  margin: 0 4px;
+  border: none;
+  color: #fff;
+  font-size: 24px;
+  cursor: pointer;
+}
+
+.ctrl-bar .fire-btn {
+  background-color: #ff3f35;
+}
+
+.ctrl-bar .cancel-btn {
+  background-color: #aaa;
+}
+
+.ctrl-bar .next-btn,
+.ctrl-bar .prev-btn {
+  background-color: #000;
+}
