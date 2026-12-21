@@ -5,6 +5,7 @@ import { copyFile } from "node:fs/promises";
 
 fs.mkdirSync("dist", { recursive: true });
 fs.mkdirSync("dist/dev", { recursive: true });
+fs.mkdirSync("dist/dev/bookmarklet", { recursive: true });
 fs.mkdirSync("dist/dev/chrome", { recursive: true });
 
 /**********************
@@ -26,18 +27,9 @@ async function buildBookmarklet(entryPoint, outputFile) {
 }
 
 const targets = [
-  { entry: "src/dev.ts", output: "dist/dev/close-sniper-lite.txt" },
   {
-    entry: "src/dev-iframe.ts",
-    output: "dist/dev/debug-iframe.txt",
-  },
-  {
-    entry: "src/dev-ui.ts",
-    output: "dist/dev/debug-ui.txt",
-  },
-  {
-    entry: "src/debug-close-finder.ts",
-    output: "dist/dev/debug-find-close.txt",
+    entry: "src/entry/bml-lite.ts",
+    output: "dist/dev/bookmarklet/close-sniper-lite.txt",
   },
 ];
 
@@ -49,7 +41,7 @@ for (const target of targets) {
  * Chrome拡張のビルド
  * *******************/
 await build({
-  entryPoints: ["src/dev.ts"],
+  entryPoints: ["src/entry/chrome.ts"],
   bundle: true,
   format: "iife",
   outfile: "dist/dev/chrome/close-sniper.js",

@@ -1,8 +1,3 @@
-import { ReticleManager } from "./reticleManager.js";
-import {
-  CloseCandidatesManager,
-  type CloseCandidatesManagerInitOpts,
-} from "./closeCandidatesManager.js";
+import { CloseSniperLite } from "./closeSniperLite.js";
 
-export { ReticleManager, CloseCandidatesManager };
-export type { CloseCandidatesManagerInitOpts };
+export { CloseSniperLite };

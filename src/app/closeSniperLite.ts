@@ -1,18 +1,19 @@
-import { fire } from "./core/index.js";
+import { fire } from "./../core/index.js";
 
 import {
   createUiHost,
   popToast,
   createControler,
   type Controler,
-} from "./ui/index.js";
+} from "./../ui/index.js";
 
 import candidateCss from "./candidate-marker.css";
-import { ReticleManager, CloseCandidatesManager } from "./app/index.js";
+import { CloseCandidatesManager } from "./closeCandidatesManager.js";
+import { ReticleManager } from "./reticleManager.js";
 
-class CloseSniper {
+export class CloseSniperLite {
   private uiHost;
-  private ctrl: Controler | null = null;
+  private ctrl: Controler;
   private rm: ReticleManager; // rmの処理はすべてccmのハンドラ内で行うようにする
   private ccm: CloseCandidatesManager;
   private firedElems: WeakSet<Element> = new WeakSet();
@@ -125,6 +126,11 @@ class CloseSniper {
     style.textContent = candidateCss;
     document.head.appendChild(style);
   }
-}
 
-new CloseSniper();
+  destroy() {
+    this.ctrl.destroy();
+    this.rm.clear();
+    this.ccm.clearCandidates();
+    this.uiHost.destroy();
+  }
+}
