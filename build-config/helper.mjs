@@ -10,7 +10,12 @@ export const generateLicenseHeader = () => {
   return `/*! ${pkg.name} v${pkg.version} | MIT License | (c) ${year} rinosakinoko | ${pkg.repository.url.replace("git+", "").replace(/\.git$/, "")} */`;
 };
 
-export const generateChromeManifestJson = () => {
+/**
+ *
+ * @param {*} js string[] - Chrome拡張のcontent_scriptsに指定するjsファイルの配列
+ * @returns
+ */
+export const generateChromeManifestJson = (js) => {
   const pkg = JSON.parse(fs.readFileSync("./package.json", "utf-8"));
   return JSON.stringify({
     manifest_version: 3,
@@ -21,7 +26,7 @@ export const generateChromeManifestJson = () => {
     content_scripts: [
       {
         matches: ["<all_urls>"],
-        js: ["close-sniper.js"],
+        js,
         all_frames: true,
         match_about_blank: true,
         run_at: "document_idle",

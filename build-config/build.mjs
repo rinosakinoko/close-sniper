@@ -53,5 +53,9 @@ for (const target of targets) {
 /**********************
  * Chrome拡張のビルド
  * *******************/
-fs.mkdirSync("dist/dev/chrome", { recursive: true });
-fs.writeFileSync("dist/chrome/manifest.json", generateChromeManifestJson());
+fs.mkdirSync("dist/chrome", { recursive: true });
+const fileName = "close-sniper.js";
+fs.writeFileSync(
+  "dist/chrome/manifest.json",
+  generateChromeManifestJson([fileName]),
+);
