@@ -25,6 +25,7 @@ export class KeyboardManager {
   private onDeactivate: () => void;
   private keyMap: KeyMap;
   private repeatNotAllowdKeys: Set<string>;
+
   constructor(opts: KeyboardManagerOptions) {
     this.isActivateKeyCombo = opts.isActivateKeyCombo;
     this.isDeactivateKeyCombo =
@@ -35,19 +36,20 @@ export class KeyboardManager {
     this.repeatNotAllowdKeys = opts.repeatNotAllowdKeys ?? new Set();
 
     // capture:trueで一番最初にイベントを頂戴する
-    window.addEventListener("keydown", (e) => this.handleKeyDown(e), {
+
+    window.addEventListener("keydown", this.handleKeyDown, {
       capture: true,
     });
-    window.addEventListener("keyup", (e) => this.handleKeyUp(e), {
+    window.addEventListener("keyup", this.handleKeyUp, {
       capture: true,
     });
   }
-
+  // (e)=> this.handleKeyDown(e)って渡すと、addEventListenerとは別の関数扱いされて正しくremoveEventListenerできないから、thisに登録した同じ関数を使うこと！！注意ね！！
   destroy() {
-    window.removeEventListener("keydown", (e) => this.handleKeyDown(e), {
+    window.removeEventListener("keydown", this.handleKeyDown, {
       capture: true,
     });
-    window.removeEventListener("keyup", (e) => this.handleKeyUp(e), {
+    window.removeEventListener("keyup", this.handleKeyUp, {
       capture: true,
     });
   }
