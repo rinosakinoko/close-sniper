@@ -45,6 +45,9 @@ export function createCtrlIcon(opts: CtrlIconOptions): CtrlIcon {
     btn.type = "button";
     btn.className = CNS.button;
     btn.style.setProperty("--ctrl-icon-size", `${CTRL_ICON_SIZE}px`);
+    btn.tabIndex = -1; // Tabでは止まらないようにする
+    btn.addEventListener("mousedown", (e) => e.preventDefault()); // クリック時にフォーカスが当たらないようにする
+    btn.setAttribute("aria-keyshortcuts", "Alt+Shift+X"); // todo: ショートカットを差し替えた場合にこれも変わるように実装してね
     btn.setAttribute("aria-label", "広告の閉じるボタンを探す");
     btn.innerHTML = RETICLE_ICON;
   }

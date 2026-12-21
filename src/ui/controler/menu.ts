@@ -173,6 +173,8 @@ function createActionBtn(opts: ActionBtnOptions): ActionBtn {
   btn.type = "button";
   btn.classList.add(opts.className, CNS.actionBtn);
   btn.setAttribute("aria-label", opts.text);
+  btn.tabIndex = -1; // Tabでは止まらないようにする
+  btn.addEventListener("mousedown", (e) => e.preventDefault()); // クリック時にフォーカスが当たらないようにする
   btn.style.setProperty("--action-btn-size", `${ACTION_BTN_SIZE}px`);
   btn.style.setProperty(
     "--fire-btn-size",
