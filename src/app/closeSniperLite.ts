@@ -56,7 +56,9 @@ export class CloseSniperLite {
       onDeactivate: () => this.ctrl.close(),
       keyMap: {
         ArrowRight: () => this.nextCandidate(),
+        ArrowUp: () => this.prevCandidate(),
         ArrowLeft: () => this.prevCandidate(),
+        ArrowDown: () => this.nextCandidate(),
         Enter: () => this.fire(),
         Space: () => this.fire(),
       },

@@ -2,6 +2,7 @@ type KeyMap = Record<string, () => void>;
 
 /**
  * @param isActivateKeyCombo: 起動に使うショートカットの設定用関数
+ * @param isDeactivateKeyCombo: 終了に使うショートカットの設定用関数規定はEscキーで終了する設定
  * @param beforeActivate: 起動前に呼ばれる関数。返り値がtrueなら起動するけど、falseなら起動しない
  * @param onDeactivate: キーボードモード終了時に呼ばれる関数
  * @param keyMap: キーと関数のマッピング
@@ -9,6 +10,7 @@ type KeyMap = Record<string, () => void>;
  */
 export type KeyboardManagerOptions = {
   isActivateKeyCombo: (e: KeyboardEvent) => boolean;
+  isDeactivateKeyCombo?: (e: KeyboardEvent) => boolean;
   beforeActivate: () => boolean | Promise<boolean>;
   onDeactivate: () => void;
   keyMap: KeyMap;
@@ -18,12 +20,15 @@ export type KeyboardManagerOptions = {
 export class KeyboardManager {
   private isActive = false;
   private isActivateKeyCombo: (e: KeyboardEvent) => boolean;
+  private isDeactivateKeyCombo: (e: KeyboardEvent) => boolean;
   private beforeActivate: () => boolean | Promise<boolean>;
   private onDeactivate: () => void;
   private keyMap: KeyMap;
   private repeatNotAllowdKeys: Set<string>;
   constructor(opts: KeyboardManagerOptions) {
     this.isActivateKeyCombo = opts.isActivateKeyCombo;
+    this.isDeactivateKeyCombo =
+      opts.isDeactivateKeyCombo ?? ((e) => e.key === "Escape");
     this.beforeActivate = opts.beforeActivate;
     this.onDeactivate = opts.onDeactivate;
     this.keyMap = opts.keyMap;
@@ -72,7 +77,7 @@ export class KeyboardManager {
     // --以下モード中 --
     this.swallow(e);
 
-    if (e.key === "Escape") return this.deactivate();
+    if (this.isDeactivateKeyCombo(e)) return this.deactivate();
     if (e.repeat && this.repeatNotAllowdKeys.has(e.key)) return;
     this.keyMap[e.key]?.();
   }
