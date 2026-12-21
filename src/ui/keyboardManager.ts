@@ -89,7 +89,7 @@ export class KeyboardManager {
 
     if (this.isDeactivateKey(e)) return this.onDeactivateKey();
     if (e.repeat && this.repeatNotAllowdKeys.has(e.key)) return;
-    this.keyMap[e.key]?.();
+    this.keyMap[e.code]?.();
   };
 
   /** keyupも止めないと、ページが反応する可能性ある */

@@ -69,8 +69,13 @@ export class CloseSniperLite {
         ArrowUp: () => this.prevCandidate(),
         ArrowLeft: () => this.prevCandidate(),
         ArrowDown: () => this.nextCandidate(),
+        KeyL: () => this.nextCandidate(),
+        KeyH: () => this.prevCandidate(),
+        KeyK: () => this.prevCandidate(),
+        KeyJ: () => this.nextCandidate(),
         Enter: () => this.fire(),
-        " ": () => this.fire(),
+        NumpadEnter: () => this.fire(),
+        Space: () => this.fire(),
       },
     });
 
