@@ -1,0 +1,4 @@
+/**
+ * @license MIT
+ * Copyright (c) 2026 rinosakinoko
+ */

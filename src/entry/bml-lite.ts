@@ -1,3 +1,8 @@
+/**
+ * @license MIT
+ * Copyright (c) 2026 rinosakinoko
+ */
+
 import { CloseSniperLite } from "../app/closeSniperLite.js";
 
 declare global {
