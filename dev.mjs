@@ -28,6 +28,10 @@ async function buildBookmarklet(entryPoint, outputFile) {
 
 const targets = [
   {
+    entry: "src/entry/bml-quick.ts",
+    output: "dist/dev/bookmarklet/close-sniper-quick.txt",
+  },
+  {
     entry: "src/entry/bml-lite.ts",
     output: "dist/dev/bookmarklet/close-sniper-lite.txt",
   },

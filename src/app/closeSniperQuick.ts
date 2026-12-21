@@ -1,0 +1,159 @@
+import { fire } from "./../core/index.js";
+
+import {
+  createUiHost,
+  popToast,
+  createControler,
+  type Controler,
+  KeyboardManager,
+} from "./../ui/index.js";
+
+import candidateCss from "./candidate-marker.css";
+import { CloseCandidatesManager } from "./closeCandidatesManager.js";
+
+import { ReticleManager } from "./reticleManager.js";
+
+export class CloseSniperQuick {
+  private uiHost;
+  private ctrl: Controler;
+  private rm: ReticleManager; // rmの処理はすべてccmのハンドラ内で行うようにする
+  private ccm: CloseCandidatesManager;
+  private km: KeyboardManager;
+  private firedElems: WeakSet<Element> = new WeakSet();
+
+  constructor() {
+    this.injectStyles();
+    this.uiHost = createUiHost();
+    this.rm = new ReticleManager();
+    this.ccm = new CloseCandidatesManager({
+      refreshOnInit: false,
+      // 以下のハンドラはアロー関数でないとthisの対象がCloseSniperにならないので注意
+      onAfterRefresh: (candidates) => {
+        candidates.forEach((c) => {
+          c.elem.classList.add("close-sniper-candidate");
+        });
+      },
+      onClearCandidates: (candidates) => {
+        candidates.forEach((c) => {
+          c.elem.classList.remove("close-sniper-candidate");
+        });
+        this.rm.clear();
+      },
+      onSetFocus: (candidate) => {
+        if (candidate) {
+          this.rm.setTarget(candidate, this.uiHost.root);
+        } else {
+          this.rm.clear();
+        }
+      },
+    });
+    this.km = new KeyboardManager({
+      isActivateKey: () => false,
+      onDeactivateKey: () => this.ctrl.close(),
+      keyMap: {
+        ArrowRight: () => this.nextCandidate(),
+        ArrowUp: () => this.prevCandidate(),
+        ArrowLeft: () => this.prevCandidate(),
+        ArrowDown: () => this.nextCandidate(),
+        Enter: () => this.fire(),
+        " ": () => this.fire(),
+      },
+    });
+
+    this.ctrl = createControler({
+      root: this.uiHost.root,
+      beforeOpen: () => this.searchCandidates(),
+      onOpen: () => {
+        this.km.activate();
+      },
+      onClose: () => {
+        this.km.deactivate();
+        this.ccm.clearCandidates();
+      },
+      actions: [
+        {
+          text: "prev",
+          className: "action-btn-prev",
+          onClick: () => this.prevCandidate(),
+        },
+        {
+          text: "FIRE!",
+          className: "action-btn-fire",
+          onClick: () => this.fire(),
+        },
+        {
+          text: "next",
+          className: "action-btn-next",
+          onClick: () => this.nextCandidate(),
+        },
+      ],
+    });
+
+    this.ctrl.tryOpen(); // 自動で開く
+  }
+
+  private injectStyles() {
+    const style = document.createElement("style");
+    style.textContent = candidateCss;
+    document.head.appendChild(style);
+  }
+
+  /**
+   * ページ内の候補を検索する
+   * @returns 候補が見つかった場合はtrue、見つからなかった場合はfalse
+   */
+  private searchCandidates(): boolean {
+    this.ccm.refreshCandidates(); // 新規に開くときはフィルターなし
+    this.firedElems = new WeakSet(); // 毎回リセット
+    if (this.ccm.hasCandidates) {
+      popToast({
+        root: this.uiHost.root,
+        msg: `候補を ${this.ccm.candidateCount}件 見つけました`,
+      });
+      console.table(
+        this.ccm.allCandidates?.map((c) => ({
+          tag: c.elem.tagName,
+          score: c.score,
+          reason: c.reasons.join(", "),
+          elem: c.elem,
+          text: (c.elem as HTMLElement).innerText,
+        })),
+      );
+      return true;
+    } else {
+      alert("候補が見つかりませんでした。");
+      this.destroy();
+      throw new Error("候補が見つかりませんでした。");
+    }
+  }
+
+  private nextCandidate(): void {
+    this.ccm.setFocusToNextCandidate();
+  }
+
+  private prevCandidate(): void {
+    this.ccm.setFocusToPrevCandidate();
+  }
+
+  private fire() {
+    const c = this.ccm.focusedCandidate;
+    if (c) {
+      fire(c.elem);
+      this.firedElems.add(c.elem);
+    }
+    const cNum = this.ccm.refreshCandidates((c) => this.firedElems.has(c.elem));
+    if (cNum === 0) {
+      this.ctrl?.close();
+      alert("すべての候補に痛撃を与えました。");
+      this.destroy(); // 自動で終了する
+    }
+  }
+
+  destroy() {
+    this.ctrl.destroy();
+    this.rm.clear();
+    this.ccm.clearCandidates();
+    this.km.destroy();
+    this.uiHost.destroy();
+  }
+}
