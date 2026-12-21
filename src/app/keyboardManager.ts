@@ -49,12 +49,14 @@ export class KeyboardManager {
 
   async activate() {
     this.isActive = await this.beforeActivate();
+    if (this.isActive) console.log("KeyboardManager: activated");
   }
 
   deactivate() {
     if (!this.isActive) return;
     this.isActive = false;
     this.onDeactivate();
+    console.log("KeyboardManager: deactivated");
   }
 
   private async handleKeyDown(e: KeyboardEvent) {

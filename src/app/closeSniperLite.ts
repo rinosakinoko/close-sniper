@@ -51,12 +51,6 @@ export class CloseSniperLite {
       beforeActivate: async () => {
         await this.ctrl.tryOpen();
         const canActivate = this.ctrl.isOpen();
-        if (canActivate) {
-          popToast({
-            root: this.uiHost.root,
-            msg: "キーボードモードを起動しました。",
-          });
-        }
         return canActivate;
       },
       onDeactivate: () => this.ctrl.close(),
