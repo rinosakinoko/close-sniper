@@ -5,13 +5,11 @@ import { encodeBookmarklet, generateLicenseHeader } from "./helper.mjs";
 
 fs.mkdirSync("dist", { recursive: true });
 fs.mkdirSync("dist/dev", { recursive: true });
-fs.mkdirSync("dist/dev/bookmarklet", { recursive: true });
-fs.mkdirSync("dist/dev/chrome", { recursive: true });
 
 /**********************
  * ブックマークレットのビルド
  * *******************/
-
+fs.mkdirSync("dist/dev/bookmarklet", { recursive: true });
 async function buildBookmarklet(entryPoint, outputFile) {
   const result = await build({
     entryPoints: [entryPoint],
@@ -47,3 +45,9 @@ const targets = [
 for (const target of targets) {
   await buildBookmarklet(target.entry, target.output);
 }
+
+/**********************
+ * Chrome拡張のビルド
+ * *******************/
+fs.mkdirSync("dist/dev/chrome", { recursive: true });
+fs.writeFileSync("dist/chrome/manifest.json", generateChromeManifestJson());

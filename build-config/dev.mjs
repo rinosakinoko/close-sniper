@@ -1,18 +1,19 @@
 import { build } from "esbuild";
 import fs from "node:fs";
 import { inlineMinifyCssPlugin } from "./css-minify-plugin.mjs";
-import { encodeBookmarklet, generateLicenseHeader } from "./helper.mjs";
-import { copyFile } from "node:fs/promises";
+import {
+  encodeBookmarklet,
+  generateChromeManifestJson,
+  generateLicenseHeader,
+} from "./helper.mjs";
 
 fs.mkdirSync("dist", { recursive: true });
 fs.mkdirSync("dist/dev", { recursive: true });
-fs.mkdirSync("dist/dev/bookmarklet", { recursive: true });
-fs.mkdirSync("dist/dev/chrome", { recursive: true });
 
 /**********************
  * ブックマークレットのビルド
  * *******************/
-
+fs.mkdirSync("dist/dev/bookmarklet", { recursive: true });
 async function buildBookmarklet(entryPoint, outputFile) {
   const result = await build({
     entryPoints: [entryPoint],
@@ -51,6 +52,7 @@ for (const target of targets) {
 /**********************
  * Chrome拡張のビルド
  * *******************/
+fs.mkdirSync("dist/dev/chrome", { recursive: true });
 await build({
   entryPoints: ["src/entry/chrome.ts"],
   bundle: true,
@@ -58,4 +60,4 @@ await build({
   outfile: "dist/dev/chrome/close-sniper.js",
   plugins: [inlineMinifyCssPlugin],
 });
-await copyFile("extension/manifest.json", "dist/dev/chrome/manifest.json");
+fs.writeFileSync("dist/dev/chrome/manifest.json", generateChromeManifestJson());
