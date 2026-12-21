@@ -27,7 +27,7 @@ async function buildBookmarklet(entryPoint, outputFile) {
   });
 
   const code = result.outputFiles[0].text.replace(/"use strict";/g, "");
-  const bml = "javascript:" + encodeBookmarklet(code.trim());
+  const bml = encodeBookmarklet(code.trim());
 
   fs.writeFileSync(outputFile, bml);
 }

@@ -2,6 +2,7 @@ import { build } from "esbuild";
 import { inlineMinifyCssPlugin } from "./css-minify-plugin.mjs";
 import fs from "node:fs";
 import { copyFile } from "node:fs/promises";
+import { encodeBookmarklet } from "./helper.mjs";
 
 fs.mkdirSync("dist", { recursive: true });
 fs.mkdirSync("dist/chrome", { recursive: true });
@@ -47,7 +48,7 @@ const lite = await build({
 });
 
 const code = lite.outputFiles[0].text.replace(/"use strict";/g, "");
-const bml = "javascript:" + encodeURIComponent(code.trim());
+const bml = encodeBookmarklet(code.trim());
 fs.writeFileSync("dist/close-sniper-lite.txt", bml);
 
 /*****
