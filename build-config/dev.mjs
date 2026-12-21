@@ -1,7 +1,7 @@
 import { build } from "esbuild";
 import fs from "node:fs";
 import { inlineMinifyCssPlugin } from "./css-minify-plugin.mjs";
-import { encodeBookmarklet } from "./helper.mjs";
+import { encodeBookmarklet, generateLicenseHeader } from "./helper.mjs";
 import { copyFile } from "node:fs/promises";
 
 fs.mkdirSync("dist", { recursive: true });
@@ -22,7 +22,7 @@ async function buildBookmarklet(entryPoint, outputFile) {
     write: false,
     plugins: [inlineMinifyCssPlugin],
     banner: {
-      js: "/*! CloseSniper | MIT License | (c) 2026 rinosakinoko | https://github.com/rinosakinoko/close-sniper */",
+      js: generateLicenseHeader(),
     },
     legalComments: "none",
   });
