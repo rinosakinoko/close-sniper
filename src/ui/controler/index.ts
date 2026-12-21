@@ -6,7 +6,8 @@ export type ControlerOptions = {
   actions: ActionDef[];
 
   // throw erroはしないで。
-  beforeOpen?: () => boolean | Promise<boolean>; // メニューを開く前に呼ばれる。false を返すと開かない
+  /** メニューを開く前に呼ばれる関数。返り値がtrueならメニュー開くけど、falseなら開かん */
+  beforeOpen?: () => boolean | Promise<boolean>;
   onOpen?: () => void;
   onClose?: () => void;
 };
