@@ -21,7 +21,7 @@ async function buildBookmarklet(entryPoint, outputFile) {
     write: false,
     plugins: [inlineMinifyCssPlugin],
     banner: {
-      js: "/*! close-sniper | MIT License | (c) 2026 rinosakinoko | https://github.com/rinosakinoko/close-sniper */",
+      js: "/*! CloseSniper | MIT License | (c) 2026 rinosakinoko | https://github.com/rinosakinoko/close-sniper */",
     },
     legalComments: "none",
   });
