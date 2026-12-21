@@ -9,6 +9,7 @@ import {
 
 import candidateCss from "./candidate-marker.css";
 import { CloseCandidatesManager } from "./closeCandidatesManager.js";
+import { KeyboardManager } from "./keyboardManager.js";
 import { ReticleManager } from "./reticleManager.js";
 
 export class CloseSniperLite {
@@ -16,6 +17,7 @@ export class CloseSniperLite {
   private ctrl: Controler;
   private rm: ReticleManager; // rmの処理はすべてccmのハンドラ内で行うようにする
   private ccm: CloseCandidatesManager;
+  private km: KeyboardManager;
   private firedElems: WeakSet<Element> = new WeakSet();
 
   constructor() {
@@ -42,6 +44,27 @@ export class CloseSniperLite {
         } else {
           this.rm.clear();
         }
+      },
+    });
+    this.km = new KeyboardManager({
+      isActivateKeyCombo: (e) => e.altKey && e.shiftKey && e.code === "KeyX", // Alt+Shift+X
+      beforeActivate: async () => {
+        await this.ctrl.tryOpen();
+        const canActivate = this.ctrl.isOpen();
+        if (canActivate) {
+          popToast({
+            root: this.uiHost.root,
+            msg: "キーボードモードを起動しました。",
+          });
+        }
+        return canActivate;
+      },
+      onDeactivate: () => this.ctrl.close(),
+      keyMap: {
+        ArrowRight: () => this.nextCandidate(),
+        ArrowLeft: () => this.prevCandidate(),
+        Enter: () => this.fire(),
+        Space: () => this.fire(),
       },
     });
 
@@ -80,6 +103,10 @@ export class CloseSniperLite {
     document.head.appendChild(style);
   }
 
+  /**
+   * ページ内の候補を検索する
+   * @returns 候補が見つかった場合はtrue、見つからなかった場合はfalse
+   */
   private searchCandidates(): boolean {
     this.ccm.refreshCandidates(); // 新規に開くときはフィルターなし
     this.firedElems = new WeakSet(); // 毎回リセット
@@ -135,6 +162,7 @@ export class CloseSniperLite {
     this.ctrl.destroy();
     this.rm.clear();
     this.ccm.clearCandidates();
+    this.km.destroy();
     this.uiHost.destroy();
   }
 }

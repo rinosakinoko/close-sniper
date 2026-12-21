@@ -1,5 +1,3 @@
-import uiCss from "./ui.css";
-
 const MAX_Z = 2147483647;
 
 export type UiHost = {
@@ -15,10 +13,6 @@ export function createUiHost(): UiHost {
   // shadow DOMを使うことで、ページのCSSに影響されずにスタイルを適用できる
   //  [attachShadow](https://developer.mozilla.org/ja/docs/Web/API/Element/attachShadow)
   const root = host.attachShadow({ mode: "open" });
-
-  const style = document.createElement("style");
-  style.textContent = uiCss;
-  root.appendChild(style);
 
   // ページの一番最後に置く（同じz-indexなら後ろの要素が上に来るので）
   document.documentElement.appendChild(host);

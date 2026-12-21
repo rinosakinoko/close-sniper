@@ -40,11 +40,11 @@ for (const target of targets) {
 /**********************
  * Chrome拡張のビルド
  * *******************/
-await build({
-  entryPoints: ["src/entry/chrome.ts"],
-  bundle: true,
-  format: "iife",
-  outfile: "dist/dev/chrome/close-sniper.js",
-  plugins: [inlineMinifyCssPlugin],
-});
-await copyFile("extension/manifest.json", "dist/dev/chrome/manifest.json");
+// await build({
+//   entryPoints: ["src/entry/chrome.ts"],
+//   bundle: true,
+//   format: "iife",
+//   outfile: "dist/dev/chrome/close-sniper.js",
+//   plugins: [inlineMinifyCssPlugin],
+// });
+// await copyFile("extension/manifest.json", "dist/dev/chrome/manifest.json");
