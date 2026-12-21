@@ -47,27 +47,29 @@ export class CloseSniperLite {
       },
     });
     this.km = new KeyboardManager({
-      isActivateKeyCombo: (e) => e.altKey && e.shiftKey && e.code === "KeyX", // Alt+Shift+X
-      beforeActivate: async () => {
-        await this.ctrl.tryOpen();
-        const canActivate = this.ctrl.isOpen();
-        return canActivate;
-      },
-      onDeactivate: () => this.ctrl.close(),
+      isActivateKey: (e) => e.altKey && e.shiftKey && e.code === "KeyX", // Alt+Shift+X
+      onActivateKey: () => this.ctrl.tryOpen(),
+      onDeactivateKey: () => this.ctrl.close(),
       keyMap: {
         ArrowRight: () => this.nextCandidate(),
         ArrowUp: () => this.prevCandidate(),
         ArrowLeft: () => this.prevCandidate(),
         ArrowDown: () => this.nextCandidate(),
         Enter: () => this.fire(),
-        Space: () => this.fire(),
+        " ": () => this.fire(),
       },
     });
 
     this.ctrl = createControler({
       root: this.uiHost.root,
       beforeOpen: () => this.searchCandidates(),
-      onClose: () => this.ccm.clearCandidates(),
+      onOpen: () => {
+        this.km.activate();
+      },
+      onClose: () => {
+        this.km.deactivate();
+        this.ccm.clearCandidates();
+      },
       actions: [
         {
           text: "prev",
