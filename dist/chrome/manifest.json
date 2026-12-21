@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "CloseSniper",
+  "version": "0.1.0",
+  "description": "広告の閉じるボタンを秒で見つけて撃ち抜きます",
+  "permissions": ["activeTab", "storage"],
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["close-sniper.js"],
+      "all_frames": true,
+      "match_about_blank": true,
+      "run_at": "document_idle"
+    }
+  ]
+}

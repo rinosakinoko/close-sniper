@@ -1,7 +1,11 @@
 import { build } from "esbuild";
 import fs from "node:fs";
 import { inlineMinifyCssPlugin } from "./css-minify-plugin.mjs";
-import { encodeBookmarklet, generateLicenseHeader } from "./helper.mjs";
+import {
+  encodeBookmarklet,
+  generateChromeManifestJson,
+  generateLicenseHeader,
+} from "./helper.mjs";
 
 fs.mkdirSync("dist", { recursive: true });
 fs.mkdirSync("dist/dev", { recursive: true });
