@@ -5,12 +5,16 @@ declare global {
     __closeSniperLite?: CloseSniperLite;
   }
 }
+const KEY = "__closeSniperLite";
+const instance = window[KEY];
 
-const instance = window.__closeSniperLite;
+const onDestroy = () => {
+  delete window[KEY];
+};
 
 if (instance) {
   instance.destroy();
-  delete window.__closeSniperLite;
 } else {
-  window.__closeSniperLite = new CloseSniperLite();
+  window[KEY] = new CloseSniperLite({ onDestroy, mode: "lite" });
+  window[KEY].start();
 }

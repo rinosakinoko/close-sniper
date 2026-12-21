@@ -13,16 +13,29 @@ import { CloseCandidatesManager } from "./closeCandidatesManager.js";
 
 import { ReticleManager } from "./reticleManager.js";
 
+export type CloseSniperLiteOptions = {
+  onDestroy?: () => void;
+  mode?: "quick" | "lite";
+};
 export class CloseSniperLite {
-  private uiHost;
-  private ctrl: Controler;
-  private rm: ReticleManager; // rmの処理はすべてccmのハンドラ内で行うようにする
-  private ccm: CloseCandidatesManager;
-  private km: KeyboardManager;
+  private readonly uiHost;
+  private readonly ctrl: Controler;
+  private readonly rm: ReticleManager; // rmの処理はすべてccmのハンドラ内で行うようにする
+  private readonly ccm: CloseCandidatesManager;
+  private readonly km: KeyboardManager;
   private firedElems: WeakSet<Element> = new WeakSet();
+  private readonly onDestroy: () => void;
+  private readonly mode: "quick" | "lite";
+  private readonly markerStyle: HTMLStyleElement;
 
-  constructor() {
-    this.injectStyles();
+  // 二重終了防止フラグ
+  private finished = false;
+  private destroyed = false;
+
+  constructor({ onDestroy, mode }: CloseSniperLiteOptions = {}) {
+    this.onDestroy = onDestroy ?? (() => {});
+    this.mode = mode ?? "lite";
+    this.markerStyle = this.injectStyles();
     this.uiHost = createUiHost();
     this.rm = new ReticleManager();
     this.ccm = new CloseCandidatesManager({
@@ -70,6 +83,7 @@ export class CloseSniperLite {
       onClose: () => {
         this.km.deactivate();
         this.ccm.clearCandidates();
+        this.quickFinish();
       },
       actions: [
         {
@@ -89,17 +103,20 @@ export class CloseSniperLite {
         },
       ],
     });
-
-    popToast({
-      root: this.uiHost.root,
-      msg: "悪質な広告に対して強烈な不満と断固たる反対を表明",
-    });
   }
 
-  private injectStyles() {
+  start() {
+    if (this.mode === "quick") {
+      return void this.ctrl.tryOpen();
+    }
+    this.litePopToast("悪質な広告に対して強烈な不満と断固たる反対を表明");
+  }
+
+  private injectStyles(): HTMLStyleElement {
     const style = document.createElement("style");
     style.textContent = candidateCss;
     document.head.appendChild(style);
+    return style;
   }
 
   /**
@@ -124,13 +141,11 @@ export class CloseSniperLite {
         })),
       );
       return true;
-    } else {
-      popToast({
-        root: this.uiHost.root,
-        msg: "候補が見つかりませんでした",
-      });
-      return false;
     }
+    const msg = "候補が見つかりませんでした";
+    this.quickFinish(msg);
+    this.litePopToast(msg);
+    return false;
   }
 
   private nextCandidate(): void {
@@ -147,21 +162,39 @@ export class CloseSniperLite {
       fire(c.elem);
       this.firedElems.add(c.elem);
     }
-    const cNum = this.ccm.refreshCandidates((c) => this.firedElems.has(c.elem));
-    if (cNum === 0) {
-      this.ctrl?.close();
-      popToast({
-        root: this.uiHost.root,
-        msg: "すべての候補に痛撃を与えました",
-      });
-    }
+    if (this.ccm.refreshCandidates((c) => this.firedElems.has(c.elem)) > 0)
+      return;
+
+    const msg = "すべての候補に痛撃を与えました";
+    this.quickFinish(msg);
+    this.ctrl.close();
+    this.litePopToast(msg);
+  }
+
+  private quickFinish(msg?: string) {
+    if (this.mode !== "quick" || this.finished) return;
+    this.finished = true;
+    this.ctrl.setVisible(false);
+    this.km.deactivate();
+    const msgMs = msg ? 3000 : 0;
+    if (msg) popToast({ root: this.uiHost.root, msg, durationMs: msgMs });
+    setTimeout(() => this.destroy(), msgMs);
+  }
+
+  private litePopToast(msg: string) {
+    if (this.mode !== "lite") return;
+    popToast({ root: this.uiHost.root, msg });
   }
 
   destroy() {
+    if (this.destroyed) return;
+    this.destroyed = true;
     this.ctrl.destroy();
     this.rm.clear();
     this.ccm.clearCandidates();
     this.km.destroy();
     this.uiHost.destroy();
+    this.markerStyle.remove();
+    this.onDestroy();
   }
 }

@@ -1,16 +1,20 @@
-import { CloseSniperQuick } from "../app/closeSniperQuick.js";
+import { CloseSniperLite } from "../app/closeSniperLite.js";
 
 declare global {
   interface Window {
-    __closeSniperQuick?: CloseSniperQuick;
+    __closeSniperQuick?: CloseSniperLite;
   }
 }
+const KEY = "__closeSniperQuick";
+const instance = window[KEY];
 
-const instance = window.__closeSniperQuick;
+const onDestroy = () => {
+  delete window[KEY];
+};
 
 if (instance) {
   instance.destroy();
-  delete window.__closeSniperQuick;
 } else {
-  window.__closeSniperQuick = new CloseSniperQuick();
+  window[KEY] = new CloseSniperLite({ onDestroy, mode: "quick" });
+  window[KEY].start();
 }
