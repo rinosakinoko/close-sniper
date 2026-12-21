@@ -11,9 +11,15 @@ export type ControlerOptions = {
   onOpen?: () => void;
   onClose?: () => void;
 };
+
+/**
+ * コントローラーのインターフェース
+ * tryOpen(): メニューのオープンを試みる。beforeOpenがfalseの場合、すでに開いている場合は何もしない。
+ */
 export type Controler = {
-  open(): Promise<void>;
+  tryOpen(): Promise<void>;
   close(): void;
+  isOpen(): boolean;
   setVisible(visible: boolean): void;
   destroy(): void;
 };
@@ -59,8 +65,9 @@ export function createControler(opts: ControlerOptions): Controler {
   syncMenu(icon, menu);
 
   return {
-    open: openMenu,
+    tryOpen: openMenu,
     close: closeMenu,
+    isOpen: () => menu.isOpen(),
     setVisible(visible) {
       icon.setVisible(visible);
       menu.setOpen(false); // アイコンの非表示切り替え時は問答無用で閉じる

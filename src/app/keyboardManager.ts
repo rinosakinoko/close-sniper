@@ -1,0 +1,87 @@
+type KeyMap = Record<string, () => void>;
+
+/**
+ * @param isActivateKeyCombo: 起動に使うショートカットの設定用関数
+ * @param beforeActivate: 起動前に呼ばれる関数。返り値がtrueなら起動するけど、falseなら起動しない
+ * @param onDeactivate: キーボードモード終了時に呼ばれる関数
+ * @param keyMap: キーと関数のマッピング
+ * @param repeatNotAllowdKeys: 押しっぱなしで連射させたくないキーのリスト
+ */
+export type KeyboardManagerOptions = {
+  isActivateKeyCombo: (e: KeyboardEvent) => boolean;
+  beforeActivate: () => boolean | Promise<boolean>;
+  onDeactivate: () => void;
+  keyMap: KeyMap;
+  repeatNotAllowdKeys?: Set<string>; // 押しっぱなしで連射させたくないキーのリスト
+};
+
+export class KeyboardManager {
+  private isActive = false;
+  private isActivateKeyCombo: (e: KeyboardEvent) => boolean;
+  private beforeActivate: () => boolean | Promise<boolean>;
+  private onDeactivate: () => void;
+  private keyMap: KeyMap;
+  private repeatNotAllowdKeys: Set<string>;
+  constructor(opts: KeyboardManagerOptions) {
+    this.isActivateKeyCombo = opts.isActivateKeyCombo;
+    this.beforeActivate = opts.beforeActivate;
+    this.onDeactivate = opts.onDeactivate;
+    this.keyMap = opts.keyMap;
+    this.repeatNotAllowdKeys = opts.repeatNotAllowdKeys ?? new Set();
+
+    // capture:trueで一番最初にイベントを頂戴する
+    window.addEventListener("keydown", (e) => this.handleKeyDown(e), {
+      capture: true,
+    });
+    window.addEventListener("keyup", (e) => this.handleKeyUp(e), {
+      capture: true,
+    });
+  }
+
+  destroy() {
+    window.removeEventListener("keydown", (e) => this.handleKeyDown(e), {
+      capture: true,
+    });
+    window.removeEventListener("keyup", (e) => this.handleKeyUp(e), {
+      capture: true,
+    });
+  }
+
+  async activate() {
+    this.isActive = await this.beforeActivate();
+  }
+
+  deactivate() {
+    if (!this.isActive) return;
+    this.isActive = false;
+    this.onDeactivate();
+  }
+
+  private async handleKeyDown(e: KeyboardEvent) {
+    if (e.isComposing) return; // IME入力中は無視
+
+    if (!this.isActive) {
+      if (!this.isActivateKeyCombo(e)) return;
+      this.swallow(e);
+      await this.activate();
+      return;
+    }
+
+    // --以下モード中 --
+    this.swallow(e);
+
+    if (e.key === "Escape") return this.deactivate();
+    if (e.repeat && this.repeatNotAllowdKeys.has(e.key)) return;
+    this.keyMap[e.key]?.();
+  }
+
+  /** keyupも止めないと、ページが反応する可能性ある */
+  private handleKeyUp(e: KeyboardEvent) {
+    if (this.isActive) this.swallow(e);
+  }
+
+  private swallow(e: KeyboardEvent) {
+    e.preventDefault();
+    e.stopImmediatePropagation(); // ページ側に渡さない
+  }
+}
