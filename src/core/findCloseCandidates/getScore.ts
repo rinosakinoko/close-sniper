@@ -1,9 +1,21 @@
 import { scoreRules } from "./rules.js";
-import type { ElemContext } from "./types.js";
+import type { ElemContext, ScoreRule } from "./types.js";
+import { getFrameWindow } from "./util.js";
 
+const keyRules = scoreRules.filter((r) => r.isKeyRule);
+const subRules = scoreRules.filter((r) => !r.isKeyRule);
+
+/**
+ * 要素に対してスコアリングを行う
+ * @param elem 対象の要素
+ * @param fixedCache isFixedの結果をキャッシュするためのWeakMap
+ * @param scoreEverything デバッグ用。通常はfalseで、キールールが1つも当てはまらなければサブルールは無視してパフォーマンスを向上させる。trueにすると、キールールがなくてもサブルールを評価する
+ * @returns スコアと理由の配列と、キールールが1つでも当てはまったかどうか
+ */
 export function getScoreAndReason(
-  elem: Element,
+  info: { elem: Element; rect: DOMRect; cs: CSSStyleDeclaration },
   fixedCache: WeakMap<Element, boolean>,
+  scoreEverything = false,
 ): {
   score: number;
   reasons: string[];
@@ -11,36 +23,42 @@ export function getScoreAndReason(
 } {
   const result = { score: 0, reasons: new Array<string>(), hasKeyRule: false };
 
-  const ctx = buildContext(elem, fixedCache);
+  const ctx = buildContext(info.elem, info.cs, info.rect, fixedCache);
 
-  for (const rule of scoreRules) {
+  const apply = (rule: ScoreRule) => {
     if (rule.condition(ctx)) {
       result.score += rule.score;
       result.reasons.push(`${rule.reason}(${rule.score})`);
       if (rule.isKeyRule) result.hasKeyRule = true;
     }
-  }
+  };
+
+  keyRules.forEach(apply);
+  if (!result.hasKeyRule && !scoreEverything) return result; // キールールが1つも当てはまらなければ、サブルールは無視する
+  subRules.forEach(apply);
 
   return result;
 }
 
 function buildContext(
   elem: Element,
+  cs: CSSStyleDeclaration,
+  rect: DOMRect,
   fixedCache: WeakMap<Element, boolean>,
 ): ElemContext {
-  const cs = getComputedStyle(elem);
-  const beforeText = getComputedStyle(elem, "::before").content.replace(
-    /^["']|["']$/g,
-    "",
-  );
-  const afterText = getComputedStyle(elem, "::after").content.replace(
-    /^["']|["']$/g,
-    "",
-  );
+  const win = getFrameWindow(elem) ?? window;
+  // getComputedStyleもvw/vhなどがframe基準になることがあるので一応対策
+  const beforeText = win
+    .getComputedStyle(elem, "::before")
+    .content.replace(/^["']|["']$/g, "");
+  const afterText = win
+    .getComputedStyle(elem, "::after")
+    .content.replace(/^["']|["']$/g, "");
   return {
+    win: win,
     elem,
     cs,
-    rect: elem.getBoundingClientRect(),
+    rect,
     labels: ["aria-label", "title", "alt"]
       .map((a) => elem.getAttribute(a)?.trim())
       .filter((v): v is string => !!v),
@@ -96,7 +114,11 @@ function hasTabIndex(elem: Element): boolean {
 }
 
 function hasOnClick(elem: Element): boolean {
-  return elem instanceof HTMLElement && typeof elem.onclick === "function";
+  // iframe内の要素は、トップのwindow.HTMLElementではなく、iframe内のwindow.HTMLElementなので、instanceofでは判定できない。そのためNode.ELEMENT_NODEで判定したうえで、onclickへはas HTMLElementでキャストしてからアクセスする。
+  return (
+    elem.nodeType === Node.ELEMENT_NODE &&
+    typeof (elem as HTMLElement).onclick === "function"
+  );
 }
 
 function seemsClickable(elem: Element, cs: CSSStyleDeclaration): boolean {

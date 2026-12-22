@@ -1,5 +1,6 @@
 import { createReticle, type Reticle } from "./../ui/reticle.js";
 import type { PositionedCandidate } from "./../core/findCloseCandidates/types.js";
+import { frameOffset } from "../core/index.js";
 
 export class ReticleManager {
   private reticle: Reticle | null = null;
@@ -36,19 +37,9 @@ export class ReticleManager {
     let x = r.left + r.width / 2;
     let y = r.top + r.height / 2;
 
-    // iframeのオフセットを毎回計算し直す（親のスクロールで変わるため）
-    // iframeの中のiframeをたどりまくって相対座標を全部連結してビューポート座標に変換する
-    let win: Window | null = elem.ownerDocument.defaultView; // 直属のwindowオブジェクト取得(iframeならiframeのwindow)
-
-    // win!==window: トップではないのでiframeの中にいる
-    // win.frameElement で、iframeのDOM要素を取得できる(nullならトップのwindowかクロスオリジン)
-    while (win && win !== window && win.frameElement) {
-      const frame = win.frameElement as HTMLElement;
-      const fr = frame.getBoundingClientRect();
-      x += fr.left + frame.clientLeft; // iframeのborder分
-      y += fr.top + frame.clientTop;
-      win = win.parent; // 視点を親のwindowに移す
-    }
+    const offset = frameOffset(c.frames);
+    x += offset.x;
+    y += offset.y;
     return { x, y };
   }
 

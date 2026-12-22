@@ -140,11 +140,9 @@ export const scoreRules: ScoreRule[] = [
     reason: "枠の隅に配置されている",
     condition: (c) => {
       // 先祖がなければ、画面全体を枠とみなす
-      // iframe対応用に、elem.ownerDocument.defaultViewを使う
-      const win = c.elem.ownerDocument.defaultView!;
       const frame =
         findFrame(c.elem, c.rect) ??
-        new DOMRect(0, 0, win.innerWidth, win.innerHeight);
+        new DOMRect(0, 0, c.win.innerWidth, c.win.innerHeight);
       const t = CORNER_THRESHOLD;
       const nearLeft = c.rect.left - frame.left <= t;
       const nearRight = frame.right - c.rect.right <= t;
@@ -210,7 +208,7 @@ function hasFixedAncestor(ctx: ElemContext): boolean {
       break;
     }
     visited.push(p);
-    const pos = getComputedStyle(p).position;
+    const pos = ctx.win.getComputedStyle(p).position;
     if (pos === "fixed" || pos === "sticky") {
       result = true;
       break;
@@ -241,7 +239,7 @@ function findFrame(elem: Element, rect: DOMRect): DOMRect | null {
 function hasBeforeAfterCssX(ctx: ElemContext): boolean {
   const angles = ["::before", "::after"].map((p) => {
     // ↓ ブラウザ内部では、transform:rotateの角度は matrix(a, b, c, d, e, f) の形で返ってくるので、atan2で角度に変換する
-    const t = getComputedStyle(ctx.elem, p).transform; // "matrix(a, b, c, d, e, f)"
+    const t = ctx.win.getComputedStyle(ctx.elem, p).transform; // "matrix(a, b, c, d, e, f)"
     const m = t.match(/matrix\(([^,]+),\s*([^,]+)/);
 
     // ラジアンをdegに変換
