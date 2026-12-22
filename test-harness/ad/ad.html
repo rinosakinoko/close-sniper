@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>テスト用広告フレーム</title>
+    <!--
+      クロスオリジンの広告フレーム(:8001 / :8002 で開かれる想定)。
+      パラメータ:
+        v     … 中身の種類(basic / listener / nested / blank / iattr / inter / decoy / pseudo / creative)
+        id    … 結果表に出すケースid
+        depth … v=nested のとき、この下にあと何段入れ子にするか
+        lvl   … v=nested の段数(内部用)
+        o0〜o2, mockhook … トップから引き継ぐ(harness.js が処理)
+    -->
+    <script src="/shared/mock-hook.js"></script>
+    <link rel="stylesheet" href="/shared/harness.css" />
+    <script src="/shared/harness.js"></script>
+    <style>
+      #root { position: fixed; inset: 0; overflow: hidden; }
+      .origin { position: absolute; left: 6px; bottom: 4px; font-size: 10px; opacity: 0.8; }
+      /* v=pseudo: 空のボタン + ::before の背景SVG */
+      .slider-btn { position: absolute; top: 0; right: 0; width: 26px; height: 26px; border: 0; padding: 0; background: #fff; cursor: pointer; }
+      .slider-btn::before {
+        content: ""; display: block; width: 24px; height: 24px; margin: 1px;
+        background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg width='24' height='24' viewBox='338 4 16 18' fill='black' fill-opacity='0.6' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M354 9.31L352.69 8l-5.19 5.19L342.31 8 341 9.31l5.19 5.19-5.19 5.19 1.31 1.31 5.19-5.19 5.19 5.19 1.31-1.31-5.19-5.19z' fill-rule='evenodd'/%3E%3C/svg%3E");
+      }
+      .child { display: block; border: 0; margin: 4px auto 0; background: #fff; }
+    </style>
+  </head>
+  <body class="h-framebody">
+    <div id="root" class="ad"></div>
+    <script>
+      (function () {
+        "use strict";
+        var H = window.Harness;
+        var p = H.params;
+        var v = p.get("v") || "basic";
+        var id = p.get("id") || "AD";
+        var depth = Number(p.get("depth") || 0);
+        var lvl = Number(p.get("lvl") || 0);
+        var root = document.getElementById("root");
+        var XSVG = '<svg viewBox="0 0 20 20" width="20" height="20"><path d="M6 6l8 8M14 6l-8 8" stroke="#fff" stroke-width="2"/></svg>';
+        var originTag = '<span class="origin">' + location.host + " / v=" + v + "</span>";
+
+        function body(title, sub) {
+          return '<a class="ad-body" href="#" data-ha><strong>' + title + "</strong><small>" + (sub || "") + "</small></a>";
+        }
+        var BTN = '<button data-hx type="button" style="position:absolute;top:4px;right:4px;width:22px;height:22px;padding:0">×</button>';
+
+        var caseId = lvl ? id + "." + lvl : id;
+        root.setAttribute("data-case", caseId);
+        var reg = null; // {expect,title}
+
+        switch (v) {
+          case "basic":
+            root.innerHTML = body("クロスオリジン広告", "普通の button×") + BTN + originTag;
+            reg = { expect: "hit", title: "クロスオリジンの button「×」" };
+            break;
+
+          case "listener":
+            root.className = "ad alt";
+            root.innerHTML = body("クロスオリジン広告", "listener only") +
+              '<div id="lx" style="position:absolute;top:4px;right:4px;width:20px;height:20px;background:rgba(0,0,0,.5);border-radius:50%">' + XSVG + "</div>" + originTag;
+            document.getElementById("lx").addEventListener("click", function (e) { H.hit(this, e); });
+            reg = { expect: "hook", title: "クロスオリジンの listenerだけの×(div + SVG)" };
+            break;
+
+          case "nested":
+            root.className = lvl % 2 ? "ad alt" : "ad";
+            root.innerHTML =
+              '<a class="ad-body" href="#" data-ha style="height:auto;padding:6px 10px"><strong style="font-size:13px">入れ子 ' + lvl + " 段目</strong></a>" +
+              BTN + originTag;
+            if (depth > 0) {
+              var f = document.createElement("iframe");
+              f.className = "child";
+              f.title = caseId + " child";
+              f.style.width = Math.max(140, innerWidth - 40) + "px";
+              f.style.height = Math.max(70, innerHeight - 50) + "px";
+              f.src = H.frameUrl(H.otherAdOrigin(), "/ad/ad.html", {
+                v: "nested",
+                id: id,
+                depth: depth - 1,
+                lvl: lvl + 1,
+              });
+              root.appendChild(f);
+            }
+            reg = { expect: "hit", title: "入れ子のクロスオリジン " + lvl + " 段目の×(" + location.host + ")" };
+            break;
+
+          case "blank":
+            root.className = "ad gray";
+            root.innerHTML =
+              '<a class="ad-body" href="#" data-ha style="height:auto;padding:6px 10px"><strong style="font-size:13px">外側(クロスオリジン)</strong></a>' +
+              '<iframe id="bk" class="child" style="width:240px;height:110px"></iframe>' + originTag;
+            H.writeBlank(document.getElementById("bk"),
+              '<div class="ad" style="position:fixed;inset:0">' + body("中の about:blank", "document.write") + BTN + "</div>");
+            reg = { expect: "hit", title: "クロスオリジンの中の about:blank の×" };
+            break;
+
+          case "iattr":
+            root.className = "ad gray";
+            root.innerHTML = body("PR", "サイド広告") +
+              '<i data-hx data-i-elm="close" style="display:flex;position:absolute;top:0;right:0;background:rgba(255,255,255,0.8);height:15px;padding:1px 2px 1px 0;box-sizing:border-box">' +
+              '<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 13 13" data-i-elm="close-svg"><g fill-rule="evenodd" fill="#555"><path d="M2.6953 1.90371C2.4763 1.68471 2.1223 1.68471 1.9033 1.90371C1.6853 2.12271 1.6853 2.47671 1.9033 2.69471L5.7085 6.49991L1.9033 10.3051C1.6853 10.5241 1.6853 10.8771 1.9033 11.0961C2.1223 11.3151 2.4763 11.3151 2.6953 11.0961L6.5 7.29141L10.3043 11.0957C10.5233 11.3147 10.8783 11.3147 11.0963 11.0957C11.3143 10.8777 11.3143 10.5237 11.0963 10.3047L7.2915 6.49991L11.0963 2.69511C11.3143 2.47711 11.3143 2.12211 11.0963 1.90411C10.8783 1.68511 10.5233 1.68511 10.3043 1.90411L6.5 5.70841L2.6953 1.90371Z"></path></g></svg></i>' +
+              originTag;
+            reg = { expect: "hit", title: "クロスオリジンの <i data-i-elm=\"close\"> + SVG" };
+            break;
+
+          case "inter":
+            root.className = "ad alt2";
+            root.innerHTML = body("インタースティシャル", "5秒後に×が出ます") +
+              '<span id="cnt" style="position:absolute;top:4px;left:4px;font-size:11px;background:rgba(0,0,0,.4);padding:1px 5px;border-radius:8px">5</span>' +
+              '<span data-hx id="ix" hidden style="position:absolute;top:4px;left:4px;width:12px;height:12px;font-size:11px;line-height:12px;text-align:center;cursor:pointer">✕</span>' +
+              originTag;
+            (function () {
+              var n = 5;
+              var t = setInterval(function () {
+                n--;
+                document.getElementById("cnt").textContent = n;
+                if (n <= 0) {
+                  clearInterval(t);
+                  document.getElementById("cnt").hidden = true;
+                  document.getElementById("ix").hidden = false;
+                }
+              }, 1000);
+            })();
+            reg = { expect: "hit", title: "クロスオリジンのインタースティシャル(5秒後に左上に小さい✕)" };
+            break;
+
+          case "decoy":
+            root.className = "ad alt";
+            root.innerHTML = body("クロスオリジン広告", "×はありません") +
+              '<a data-hd href="#" aria-label="広告について" style="position:absolute;top:0;right:0;width:15px;height:15px;background:#fff;color:#00aecd;font:bold 11px/15px serif;text-align:center;text-decoration:none">i</a>' +
+              '<span data-hd role="button" style="position:absolute;bottom:4px;right:4px;font-size:11px;cursor:pointer">Mute</span>' +
+              originTag;
+            reg = { expect: "miss", title: "クロスオリジンのおとり(AdChoices / Mute)" };
+            break;
+
+          case "pseudo":
+            root.className = "ad";
+            root.innerHTML = body("ワイプ広告", "空ボタン + ::before") +
+              '<button data-hx type="button" class="slider-btn"></button>' + originTag;
+            reg = { expect: "hit", title: "クロスオリジンの空ボタン + ::before 背景SVG" };
+            break;
+
+          case "creative":
+            // ×はトップ側にある。広告本体が押されたら記録するだけで、ケースは登録しない
+            root.className = "ad alt";
+            root.innerHTML = body("ワイプ広告の中身", "×はこの枠の外(トップ)にあります") + originTag;
+            break;
+
+          default:
+            root.innerHTML = body("unknown v=" + v) + originTag;
+        }
+
+        if (reg) H.register([{ id: caseId, expect: reg.expect, title: reg.title }]);
+      })();
+    </script>
+  </body>
+</html>

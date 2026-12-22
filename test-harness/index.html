@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CloseSniper テストハーネス</title>
+    <script>
+      // ポートが 8000 番台の先頭(トップ用)ならそのまま /top/ へ。クエリは引き継ぐ
+      location.replace("/top/" + location.search);
+    </script>
+  </head>
+  <body>
+    <p><a href="/top/">テストページ(/top/)へ</a></p>
+  </body>
+</html>
