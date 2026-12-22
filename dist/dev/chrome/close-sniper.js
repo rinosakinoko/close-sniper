@@ -1,5 +1,35 @@
 "use strict";
 (() => {
+  // src/core/findCloseCandidates/frames.ts
+  function* walkDocs(root = document, frames = [], maxDepth = 10) {
+    yield { doc: root, frames };
+    if (frames.length >= maxDepth) return;
+    for (const frame of root.querySelectorAll("iframe")) {
+      const r = frame.getBoundingClientRect();
+      const view = root.defaultView;
+      if (r.width <= 0 || r.height <= 0) continue;
+      if (r.bottom < 0 || r.top > view.innerHeight) continue;
+      if (r.right < 0 || r.left > view.innerWidth) continue;
+      let doc = null;
+      try {
+        doc = frame.contentDocument;
+      } catch {
+      }
+      if (doc) yield* walkDocs(doc, [...frames, frame], maxDepth);
+    }
+  }
+  function frameOffset(frames) {
+    let x = 0;
+    let y = 0;
+    for (const f of frames) {
+      const r = f.getBoundingClientRect();
+      const cs = f.ownerDocument.defaultView.getComputedStyle(f);
+      x += r.left + f.clientLeft + parseFloat(cs.paddingLeft);
+      y += r.top + f.clientTop + parseFloat(cs.paddingTop);
+    }
+    return { x, y };
+  }
+
   // src/core/findCloseCandidates/rules.ts
   var CLOSE_LABEL_EXACT = /^(close|dismiss|閉じる|とじる|消す|skip|スキップ)$/i;
   var CLOSE_LABEL_PARTIAL = /(close|dismiss|閉じる|とじる|消す|skip|スキップ)/i;
@@ -123,8 +153,7 @@
       score: 15,
       reason: "\u67A0\u306E\u9685\u306B\u914D\u7F6E\u3055\u308C\u3066\u3044\u308B",
       condition: (c) => {
-        const win = c.elem.ownerDocument.defaultView;
-        const frame = findFrame(c.elem, c.rect) ?? new DOMRect(0, 0, win.innerWidth, win.innerHeight);
+        const frame = findFrame(c.elem, c.rect) ?? new DOMRect(0, 0, c.win.innerWidth, c.win.innerHeight);
         const t = CORNER_THRESHOLD;
         const nearLeft = c.rect.left - frame.left <= t;
         const nearRight = frame.right - c.rect.right <= t;
@@ -175,7 +204,7 @@
         break;
       }
       visited.push(p);
-      const pos = getComputedStyle(p).position;
+      const pos = ctx.win.getComputedStyle(p).position;
       if (pos === "fixed" || pos === "sticky") {
         result = true;
         break;
@@ -194,7 +223,7 @@
   }
   function hasBeforeAfterCssX(ctx) {
     const angles = ["::before", "::after"].map((p) => {
-      const t = getComputedStyle(ctx.elem, p).transform;
+      const t = ctx.win.getComputedStyle(ctx.elem, p).transform;
       const m = t.match(/matrix\(([^,]+),\s*([^,]+)/);
       return m ? Math.round(Math.atan2(+m[2], +m[1]) * 180 / Math.PI) : null;
     });
@@ -212,33 +241,39 @@
     return true;
   }
 
+  // src/core/findCloseCandidates/util.ts
+  function getFrameWindow(elem) {
+    const win = elem.ownerDocument.defaultView;
+    return win || null;
+  }
+
   // src/core/findCloseCandidates/getScore.ts
-  function getScoreAndReason(elem, fixedCache) {
+  var keyRules = scoreRules.filter((r) => r.isKeyRule);
+  var subRules = scoreRules.filter((r) => !r.isKeyRule);
+  function getScoreAndReason(info, fixedCache, scoreEverything = false) {
     const result = { score: 0, reasons: new Array(), hasKeyRule: false };
-    const ctx = buildContext(elem, fixedCache);
-    for (const rule of scoreRules) {
+    const ctx = buildContext(info.elem, info.cs, info.rect, fixedCache);
+    const apply = (rule) => {
       if (rule.condition(ctx)) {
         result.score += rule.score;
         result.reasons.push(`${rule.reason}(${rule.score})`);
         if (rule.isKeyRule) result.hasKeyRule = true;
       }
-    }
+    };
+    keyRules.forEach(apply);
+    if (!result.hasKeyRule && !scoreEverything) return result;
+    subRules.forEach(apply);
     return result;
   }
-  function buildContext(elem, fixedCache) {
-    const cs = getComputedStyle(elem);
-    const beforeText = getComputedStyle(elem, "::before").content.replace(
-      /^["']|["']$/g,
-      ""
-    );
-    const afterText = getComputedStyle(elem, "::after").content.replace(
-      /^["']|["']$/g,
-      ""
-    );
+  function buildContext(elem, cs, rect, fixedCache) {
+    const win = getFrameWindow(elem) ?? window;
+    const beforeText = win.getComputedStyle(elem, "::before").content.replace(/^["']|["']$/g, "");
+    const afterText = win.getComputedStyle(elem, "::after").content.replace(/^["']|["']$/g, "");
     return {
+      win,
       elem,
       cs,
-      rect: elem.getBoundingClientRect(),
+      rect,
       labels: ["aria-label", "title", "alt"].map((a) => elem.getAttribute(a)?.trim()).filter((v) => !!v),
       text: (elem.textContent || "").trim(),
       beforeText,
@@ -274,7 +309,7 @@
     return elem.hasAttribute("tabindex");
   }
   function hasOnClick(elem) {
-    return elem instanceof HTMLElement && typeof elem.onclick === "function";
+    return elem.nodeType === Node.ELEMENT_NODE && typeof elem.onclick === "function";
   }
   function seemsClickable(elem, cs) {
     return elem.matches("a,button,[role=button],[onclick]") || cs.cursor === "pointer";
@@ -284,12 +319,18 @@
   var MAX_HEIGHT = 200;
   var MIN_SIZE = 0;
   function preFilter(elem) {
+    const win = getFrameWindow(elem);
+    if (!win) return null;
     const rect = elem.getBoundingClientRect();
-    return isProperSize(rect) && isOnScreen(rect) && !isSVGComponent(elem) && !isHidden(elem);
+    if (!isProperSize(rect) || !isOnScreen(rect, win)) return null;
+    if (isSVGComponent(elem, win)) return null;
+    const cs = win.getComputedStyle(elem);
+    if (isHidden(cs)) return null;
+    return { rect, cs };
   }
-  function isOnScreen(rect) {
-    if (rect.bottom < 0 || rect.top > window.innerHeight) return false;
-    if (rect.right < 0 || rect.left > window.innerWidth) return false;
+  function isOnScreen(rect, win) {
+    if (rect.bottom < 0 || rect.top > win.innerHeight) return false;
+    if (rect.right < 0 || rect.left > win.innerWidth) return false;
     return true;
   }
   function isProperSize(rect) {
@@ -300,49 +341,32 @@
     if (rect.width <= MIN_SIZE || rect.height <= MIN_SIZE) return false;
     return true;
   }
-  function isHidden(elem) {
-    const cs = getComputedStyle(elem);
+  function isHidden(cs) {
     return cs.display === "none" || cs.visibility === "hidden" || +cs.opacity === 0;
   }
-  function isSVGComponent(elem) {
-    return elem instanceof SVGElement && !(elem instanceof SVGSVGElement);
+  function isSVGComponent(elem, win) {
+    return elem instanceof win.SVGElement && !(elem instanceof win.SVGSVGElement);
   }
 
   // src/core/findCloseCandidates/index.ts
-  var MIN_SCORE = 65;
-  function findCloseCandidatesDeep(root = document, offsetLeft = 0, offsetTop = 0, depth = 0) {
-    const results = findCloseCandidates(root).map((c) => ({
-      ...c,
-      offsetLeft,
-      offsetTop
-    }));
-    if (depth >= 6) return results;
-    for (const frame of root.querySelectorAll("iframe")) {
-      let doc = null;
-      try {
-        doc = frame.contentDocument;
-      } catch {
-        doc = null;
-      }
-      if (!doc) continue;
-      const r = frame.getBoundingClientRect();
-      results.push(
-        ...findCloseCandidatesDeep(
-          doc,
-          offsetLeft + r.left,
-          offsetTop + r.top,
-          depth + 1
-        )
-      );
+  function findCloseCandidatesDeep(root = document) {
+    const results = [];
+    for (const { doc, frames } of walkDocs(root)) {
+      for (const c of findCloseCandidates(doc)) results.push({ ...c, frames });
     }
     return results.sort((a, b) => b.score - a.score);
   }
+  var MIN_SCORE = 65;
   function findCloseCandidates(root = document) {
     const elems = [...root.querySelectorAll("*")];
     const fixedCache = /* @__PURE__ */ new WeakMap();
-    const scored = elems.filter(preFilter).map((elem) => ({
-      elem,
-      ...getScoreAndReason(elem, fixedCache),
+    const scored = elems.map((elem) => {
+      const filtered = preFilter(elem);
+      if (!filtered) return null;
+      return { elem, ...filtered };
+    }).filter((info) => info !== null).map((info) => ({
+      elem: info.elem,
+      ...getScoreAndReason(info, fixedCache),
       kind: "element"
     })).filter((c) => c.score >= MIN_SCORE).filter((c) => c.hasKeyRule).sort((a, b) => b.score - a.score);
     const deduped = scored.filter(
@@ -389,12 +413,14 @@
       width: 1,
       height: 1
     };
-    return click({
+    const result = click({
       target: elem,
       pointerEventDispatcher: (t, c) => P ? elem.dispatchEvent(new P(t, { ...ptr, ...c })) : true,
       mouseEventDispatcher: (t, c) => elem.dispatchEvent(new M(t, { ...base, ...c })),
       isPointerEventSupported: !!P
     });
+    releaseFocusFromIframe();
+    return result;
   }
   function click({
     target: elem,
@@ -415,6 +441,17 @@
     if (pointerDownOk) m("mouseup", { buttons: 0, detail: 1 });
     const clickInit = { buttons: 0, detail: 1 };
     return P ? p("click", clickInit) : m("click", clickInit);
+  }
+  function releaseFocusFromIframe() {
+    const a = document.activeElement;
+    if (!(a instanceof HTMLIFrameElement)) return;
+    a.blur();
+    const tmp = document.createElement("span");
+    tmp.tabIndex = -1;
+    tmp.style.cssText = "position:fixed;top:0;left:0;outline:none";
+    (document.body ?? document.documentElement).appendChild(tmp);
+    tmp.focus({ preventScroll: true });
+    tmp.remove();
   }
 
   // src/ui/common.ts
@@ -1050,14 +1087,9 @@
       const r = elem.getBoundingClientRect();
       let x = r.left + r.width / 2;
       let y = r.top + r.height / 2;
-      let win = elem.ownerDocument.defaultView;
-      while (win && win !== window && win.frameElement) {
-        const frame = win.frameElement;
-        const fr = frame.getBoundingClientRect();
-        x += fr.left + frame.clientLeft;
-        y += fr.top + frame.clientTop;
-        win = win.parent;
-      }
+      const offset = frameOffset(c.frames);
+      x += offset.x;
+      y += offset.y;
       return { x, y };
     }
     startTracking(c) {

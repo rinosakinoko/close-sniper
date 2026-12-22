@@ -478,7 +478,7 @@
       <!-- ================================================================ -->
       <h2>F. フレーム</h2>
       <p class="h-note">
-        F01〜F07 はトップと同じオリジン(about:blank / srcdoc / 同じドメイン / sandbox)、F08 以降はクロスオリジンです。
+        F01〜F07 はトップと同じオリジン(about:blank / srcdoc / 同じドメイン / sandbox)、F08〜F20 はクロスオリジン、F21 以降はまたトップと同じオリジンです。F22 はページの一番下にあります。
         クロスオリジンの中のケースは、読み込みが終わると結果表に自動で追加されます。
       </p>
       <div class="h-grid">
@@ -587,6 +587,24 @@
             <iframe class="h-frame" data-xo="1" data-v="creative" data-id="F20" title="F20" style="margin:0"></iframe>
           </div>
         </section>
+
+        <section class="h-stage" data-case="F21" data-expect="hit">
+          <p class="h-cap"><b>F21</b> border 10px + padding 16px の about:blank iframe に×(同じオリジン。ハイライトが×にぴったり重なるか)</p>
+          <iframe id="f21" class="h-frame" title="F21" style="border:10px solid #8a8;padding:16px;width:260px;height:130px;box-sizing:content-box"></iframe>
+        </section>
+
+        <section class="h-stage" data-case="F23" data-expect="limit">
+          <p class="h-cap"><b>F23</b> スクロール箱の中で、下にスクロールしないと見えない about:blank iframe(箱は画面内。iframe は箱に隠れている)</p>
+          <div id="f23box" style="height:170px;overflow:auto;margin:6px;border:1px solid #ccc">
+            <div style="height:260px;background:repeating-linear-gradient(45deg,#f4f4f4 0 10px,#fff 10px 20px)">↓ この先に iframe があります</div>
+            <iframe id="f23" class="h-frame" title="F23"></iframe>
+          </div>
+        </section>
+
+        <section class="h-stage" data-case="F24" data-expect="hit">
+          <p class="h-cap"><b>F24</b> about:blank iframe の右上の隅に、ヒントのない×(枠の箱なし。iframe の画面が「枠」になるか)</p>
+          <iframe id="f24" class="h-frame" title="F24"></iframe>
+        </section>
       </div>
 
       <!-- ================================================================ -->
@@ -685,6 +703,16 @@
           </div>
         </section>
       </div>
+
+      <!-- ================================================================ -->
+      <h2>ページの一番下</h2>
+      <p class="h-note">F22 は画面外にある iframe を試すため、ページの一番下に置いています。</p>
+      <div class="h-grid">
+        <section class="h-stage" data-case="F22" data-expect="miss">
+          <p class="h-cap"><b>F22</b> スクロールしないと見えない位置の about:blank iframe。ここが画面外のときに起動して光らなければ OK(画面内に入れてから起動したときは光るのが正しい)</p>
+          <iframe id="f22" class="h-frame" title="F22"></iframe>
+        </section>
+      </div>
     </div>
 
     <!-- X07 全画面インタースティシャル(舞台の transform に閉じ込められないよう body 直下に置く) -->
@@ -730,6 +758,26 @@
         H.writeBlank($("f01"),
           '<div class="ad" style="position:fixed;inset:0"><a class="ad-body" href="#" data-ha><strong>about:blank 広告</strong><small>document.write</small></a>' +
           '<button data-hx type="button" style="position:absolute;top:4px;right:4px">×</button></div>');
+
+        // ---- F21: border + padding のある about:blank(同じオリジン。walkDocs → frameOffset の座標変換)
+        H.writeBlank($("f21"),
+          '<div class="ad alt" style="position:fixed;inset:0"><a class="ad-body" href="#" data-ha><strong>border + padding</strong><small>同じオリジン</small></a>' +
+          '<button data-hx type="button" style="position:absolute;top:4px;right:4px">×</button></div>');
+
+        // ---- F22: ページ最下部の about:blank(walkDocs の「画面外」判定)
+        H.writeBlank($("f22"),
+          '<div class="ad" style="position:fixed;inset:0"><a class="ad-body" href="#" data-ha><strong>ページ最下部の広告</strong></a>' +
+          '<button data-hx type="button" style="position:absolute;top:4px;right:4px">×</button></div>');
+
+        // ---- F23: スクロール箱に隠れた about:blank(箱のはみ出しで見えないだけで、ウィンドウの画面内にはある)
+        H.writeBlank($("f23"),
+          '<div class="ad gray" style="position:fixed;inset:0"><a class="ad-body" href="#" data-ha><strong>箱に隠れた広告</strong></a>' +
+          '<button data-hx type="button" style="position:absolute;top:4px;right:4px">×</button></div>');
+
+        // ---- F24: iframe の右上の隅に、class・id のヒントがない×。枠になる祖先の箱がないので、iframe の画面全体が「枠」になる
+        H.writeBlank($("f24"),
+          '<a class="ad-body" href="#" data-ha style="position:absolute;left:30px;right:30px;top:30px;bottom:30px;background:#ddd;color:#333"><strong>広告の中身</strong><small>×は iframe の右上の隅</small></a>' +
+          '<span data-hx style="position:absolute;top:2px;right:2px;width:16px;height:16px;font-size:14px;line-height:16px;text-align:center;cursor:pointer">×</span>');
 
         // ---- F02: appendChild の直後に document.write(広告タグがよくやる流れ)
         (function () {
