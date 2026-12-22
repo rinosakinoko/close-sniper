@@ -21,3 +21,4 @@ node_modules/
 # テスト用のサイト
 # 実際の広告のコードを使用している部分があるので、公開リポジトリに含めるとまずい気がするから一旦ignore対象 要確認
 test-harness/
+actual-example/
