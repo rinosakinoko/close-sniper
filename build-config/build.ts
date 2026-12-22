@@ -1,11 +1,11 @@
 import { build } from "esbuild";
 import fs from "node:fs";
-import { inlineMinifyCssPlugin } from "./css-minify-plugin.mjs";
+import { inlineMinifyCssPlugin } from "./css-minify-plugin.ts";
 import {
   encodeBookmarklet,
   generateChromeManifestJson,
   generateLicenseHeader,
-} from "./helper.mjs";
+} from "./helper.ts";
 
 fs.mkdirSync("dist", { recursive: true });
 fs.mkdirSync("dist/dev", { recursive: true });
@@ -14,7 +14,7 @@ fs.mkdirSync("dist/dev", { recursive: true });
  * ブックマークレットのビルド
  * *******************/
 fs.mkdirSync("dist/dev/bookmarklet", { recursive: true });
-async function buildBookmarklet(entryPoint, outputFile) {
+async function buildBookmarklet(entryPoint: string, outputFile: string) {
   const result = await build({
     entryPoints: [entryPoint],
     bundle: true,
