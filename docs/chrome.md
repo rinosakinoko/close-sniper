@@ -5,6 +5,15 @@
 - iframe貫通: 一番上のフレームにしかコントローラーを作らず、iframe内には閉じるボタン探すロジックとクリック代行(スパイ)を入れる。コントローラーとスパイはpostMessageで通信する。両方content worldで動かす。
 - eventListenerだけで作成さたボタンも検出する: page worldにフックを仕掛ける。これはcontent worldからは見えないので、page worldにスクリプトを注入する必要がある。
 
+## Lite版との違い
+
+- クロスドメインのiframeも貫通して検出/閉じることができる
+  - これが一番の違い
+- eventListnerをモンキーパッチして、判定精度を上げる
+
+> [!NOTE]
+> 今思ったけど、Lite版もモンキーパッチしてもいいかも？ページ開いた直後には効かないけど、Lite版を起動したあとに出てきた広告のeventListenerは拾えそう？？
+
 ## iframe貫通
 
 - コントローラーは一番上のwindowにしか作らない
@@ -91,6 +100,45 @@ EventTarget.prototype.addEventListener = function (type, listener, options) {
 └──────────────────────────────────────┘
 
 ```
+
+- それぞれのwindowオブジェクト別物でありつつも、同じDOMを参照している。
+  - それぞれのwindowオブジェクト経由でpageとcontentの2箇所からDOMをつつきあってるイメージ。
+- DOMは共有されているので、片方で属性を付けるともう片方からも見える。
+  - `document.getElementById()`はどっちから読んでも同じDOM要素を指しているものの、DOMを包むJSのラッパーオブジェクト自体は別物。だから、実体に直接書き込まれる属性付与は両方から見えるけど、JSのプロパティに書き込むと片方からしか見えない。
+
+```js
+// page world(hook)
+el.setAttribute("data-cs-listener", ""); // 実体に書かれる → content からも見える ✅
+el.__csListener = true; // pageのラッパーにつくだけ。 → content からはundefinedになる ❌
+```
+
+| 共有されるもの                               | 共有されないもの                                                            |
+| -------------------------------------------- | --------------------------------------------------------------------------- |
+| DOMツリー(要素、属性、テキスト)              | windowのグローバル変数                                                      |
+| CSSとレイアウト                              | 関数・クラス・インスタンス                                                  |
+| DOMイベント(click, message, CustomEventとか) | プロトタイプ(EventTarget.prototypeとか(hookをpageに送り込むのはこれが理由)) |
+
+そんで、UIはどっちからも手が届く場所に置かれているから、
+
+- ページの CSS が UI に効いてしまう
+- ページのスクリプトが UI を消したり、覗いたりできる
+  ってことが起こる。なのでclosed Shadow DOM で包むことで対処する。ほぼほぼこれで問題ないと思われる。
+
+#### shadowDom open と closed の違い
+
+| open                                         | closed                                            |
+| :------------------------------------------- | :------------------------------------------------ |
+| host.shadowRoot 誰でも中を取得できる         | null。作った側が参照を持っているときだけ触れる    |
+| event.composedPath() 中の要素まで見える      | ホストより内側は隠れる                            |
+| デバッグ DevTools やコンソールから触りやすい | DevTools では見えるが、コンソールからは触りにくい |
+
+##### ビルドで切り替える感じで
+
+```ts
+const root = host.attachShadow({ mode: __DEV__ ? "open" : "closed" });
+```
+
+本番では closed、開発中は open にしておくと、デバッグのしやすさと隔離の強さを両立できる。esbuild なら `define: { __DEV__: "true" }` のようにビルド時に切り替えられる。
 
 ### page 注入 = ページ側の世界に入り込むこと
 
