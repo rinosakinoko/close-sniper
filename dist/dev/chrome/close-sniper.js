@@ -1063,6 +1063,7 @@
   var ReticleManager = class {
     reticle = null;
     rafId = null;
+    isTracking = false;
     stopTracking = null;
     //** すでに存在する照準を破棄し、新しい照準を生成する */
     setTarget(c, root) {
@@ -1094,39 +1095,30 @@
       y += offset.y;
       return { x, y };
     }
+    /** 要素の位置を追跡し、照準を更新する
+     * 現状照準は1つしかないので、毎フレーム更新しても問題ないという判断。
+     * @param c - 追跡する要素
+     */
     startTracking(c) {
+      if (this.isTracking || this.rafId !== null) return;
       const update = () => {
-        if (this.rafId !== null) return;
-        this.rafId = requestAnimationFrame(() => {
-          this.rafId = null;
-          const pos = this.elemCenter(c);
-          if (pos) {
-            this.reticle?.updatePositionFromPx(pos.x, pos.y);
-          } else {
-            this.clear();
-          }
-        });
-      };
-      const wins = [];
-      let w = c.elem.ownerDocument.defaultView;
-      while (w) {
-        wins.push(w);
-        if (w === window || !w.frameElement) break;
-        w = w.parent;
-      }
-      const opts = { capture: true, passive: true };
-      for (const win of wins) {
-        win.addEventListener("scroll", update, opts);
-        win.addEventListener("resize", update, opts);
-      }
-      this.stopTracking = () => {
-        for (const win of wins) {
-          win.removeEventListener("scroll", update, opts);
-          win.removeEventListener("resize", update, opts);
+        if (!this.isTracking) return;
+        this.rafId = null;
+        const pos = this.elemCenter(c);
+        if (pos) {
+          this.reticle?.updatePositionFromPx(pos.x, pos.y);
+          this.rafId = requestAnimationFrame(update);
+        } else {
+          this.clear();
         }
+      };
+      this.isTracking = true;
+      this.stopTracking = () => {
+        this.isTracking = false;
         if (this.rafId !== null) cancelAnimationFrame(this.rafId);
         this.rafId = null;
       };
+      update();
     }
   };
 
