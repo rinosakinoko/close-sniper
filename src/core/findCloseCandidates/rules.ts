@@ -118,8 +118,11 @@ export const scoreRules: ScoreRule[] = [
       let p = ctx.elem.parentElement;
       // 3階層までさかのぼって、class/idにclose系があればtrue
       for (let i = 0; i < 3 && p; i++, p = p.parentElement) {
-        // svgの場合、SVGAnimatedStringになるので、toString()してから
-        if (CLOSE_IDCLS.test(p.className.toString()) || CLOSE_IDCLS.test(p.id))
+        // svgの場合、classNameはオブジェクトなので、getAttributeで取得する
+        if (
+          CLOSE_IDCLS.test(p.getAttribute("class") || "") ||
+          CLOSE_IDCLS.test(p.id)
+        )
           return true;
       }
       return false;
