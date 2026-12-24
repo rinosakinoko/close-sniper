@@ -5,6 +5,19 @@ export type UiHost = {
   readonly root: ShadowRoot;
   destroy(): void;
 };
+
+/**
+ * ページ全体の上にオーバーレイUIを配置するためのホスト要素を生成する
+ *
+ * ### なぜdocument.bodyじゃなくて、document.documentElement(htmlタグ直下)に追加するのか
+ * - HTML構文仕様（WHATWG HTML Standard）上では、htmlタグ直下はheadとbodyだけだけど、HTMLパーサー経由ではなくJSのDOM　API経由で配置された要素は自由移動されずそのまま保持・描画される
+ * - ブラウザのレンダリングエンジンは、body直下でなくとも、documentElement配下にあれば描画してくれるので特段問題ない。
+ * - 拡張機能やブックマークレットなどの外部スクリプト注入では、以下のような理由からhtmlタグ直下への配置が定石となってるのでアンチパターンというわけでもない
+ *     - SPA等によるbody配下のDOM改変の書き換えや再描画に巻き込まれて消えるのを防ぐ
+ *     - bodyに指定された、transform / overflow:hidden / zoomとかのCSSの影響を避ける
+ *     - document_startとかで、bodyタグが未生成のタイミングでも問題なくぶち込める
+ * @returns
+ */
 export function createUiHost(): UiHost {
   const host = document.createElement("div");
   host.setAttribute("data-close-sniper", "");
