@@ -10,11 +10,14 @@ export type Candidate = {
   reasons: string[];
   hasKeyRule: boolean;
 };
-export type PositionedCandidate = Candidate & {
-  offsetLeft: number;
-  offsetTop: number;
-};
+export type PositionedCandidate = Candidate & { frames: HTMLIFrameElement[] };
+export type WindowFrame = Window & typeof globalThis;
+/**
+ *
+ * @win この要素が属するウィンドウ。iframe 内の要素の場合はその iframe の window
+ */
 export type ElemContext = {
+  win: WindowFrame;
   elem: Element;
   cs: CSSStyleDeclaration;
   rect: DOMRect;

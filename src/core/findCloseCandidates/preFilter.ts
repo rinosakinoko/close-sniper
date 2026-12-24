@@ -1,20 +1,32 @@
+import type { WindowFrame } from "./types.js";
+import { getFrameWindow } from "./util.js";
+
 const MAX_HEIGHT = 200;
-const MAX_WIDTH = 200;
+// const MAX_WIDTH = 200;
 const MIN_SIZE = 0;
 
-export function preFilter(elem: Element): boolean {
+export function preFilter(
+  elem: Element,
+): { rect: DOMRect; cs: CSSStyleDeclaration } | null {
+  const win = getFrameWindow(elem);
+  if (!win) return null;
   const rect = elem.getBoundingClientRect();
-  return (
-    isProperSize(rect) &&
-    isOnScreen(rect) &&
-    !isSVGComponent(elem) &&
-    !isHidden(elem)
-  );
+  if (!isProperSize(rect) || !isOnScreen(rect, win)) return null; // 安いチェックを先に
+  if (isSVGComponent(elem, win)) return null;
+  const cs = win.getComputedStyle(elem);
+  if (isHidden(cs)) return null;
+  return { rect, cs };
 }
 
-function isOnScreen(rect: DOMRect): boolean {
-  if (rect.bottom < 0 || rect.top > window.innerHeight) return false;
-  if (rect.right < 0 || rect.left > window.innerWidth) return false;
+/**
+ * 要素が画面内にあるかどうかを判定する
+ * @param rect 判定対象の要素の矩形情報
+ * @param win 要素が属するウィンドウ
+ * @returns 画面内にある場合はtrue、画面外にある場合はfalse
+ */
+function isOnScreen(rect: DOMRect, win: WindowFrame): boolean {
+  if (rect.bottom < 0 || rect.top > win.innerHeight) return false;
+  if (rect.right < 0 || rect.left > win.innerWidth) return false;
 
   return true;
 }
@@ -28,8 +40,7 @@ function isProperSize(rect: DOMRect): boolean {
   return true;
 }
 
-function isHidden(elem: Element): boolean {
-  const cs = getComputedStyle(elem);
+function isHidden(cs: CSSStyleDeclaration): boolean {
   return (
     cs.display === "none" || cs.visibility === "hidden" || +cs.opacity === 0
   );
@@ -39,6 +50,7 @@ function isHidden(elem: Element): boolean {
  * SVGの中のパーツを除外
  * 本体(SVGSVGElement)は残す
  */
-function isSVGComponent(elem: Element): boolean {
-  return elem instanceof SVGElement && !(elem instanceof SVGSVGElement);
+function isSVGComponent(elem: Element, win: WindowFrame): boolean {
+  // iframet対策
+  return elem instanceof win.SVGElement && !(elem instanceof win.SVGSVGElement);
 }

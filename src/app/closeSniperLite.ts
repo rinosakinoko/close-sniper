@@ -26,7 +26,9 @@ export class CloseSniperLite {
   private firedElems: WeakSet<Element> = new WeakSet();
   private readonly onDestroy: () => void;
   private readonly mode: "quick" | "lite";
-  private readonly markerStyle: HTMLStyleElement;
+  // 最後のdestroyの全数調査で確実にremoveするために、weakmapではなく普通のmapで保持する。
+  // todo:ただこの仕事は、別のクラスに委譲することも考えて。ちょっと抱え込みすぎ
+  private styleInjectedDocMap = new Map<Document, HTMLStyleElement>();
 
   // 二重終了防止フラグ
   private finished = false;
@@ -35,14 +37,15 @@ export class CloseSniperLite {
   constructor({ onDestroy, mode }: CloseSniperLiteOptions = {}) {
     this.onDestroy = onDestroy ?? (() => {});
     this.mode = mode ?? "lite";
-    this.markerStyle = this.injectStyles();
     this.uiHost = createUiHost();
     this.rm = new ReticleManager();
     this.ccm = new CloseCandidatesManager({
       refreshOnInit: false,
       // 以下のハンドラはアロー関数でないとthisの対象がCloseSniperにならないので注意
       onAfterRefresh: (candidates) => {
+        this.refreshStyleInjectedDocs();
         candidates.forEach((c) => {
+          this.injectStyles(c.elem.ownerDocument); // iframe内の候補にもスタイルを注入する
           c.elem.classList.add("close-sniper-candidate");
         });
       },
@@ -117,11 +120,30 @@ export class CloseSniperLite {
     this.litePopToast("悪質な広告に対して強烈な不満と断固たる反対を表明");
   }
 
-  private injectStyles(): HTMLStyleElement {
-    const style = document.createElement("style");
+  private injectStyles(doc: Document = document) {
+    const existing = this.styleInjectedDocMap.get(doc);
+    if (existing?.isConnected) return;
+
+    const container = doc.head ?? doc.documentElement ?? doc.body;
+    if (!container) return;
+
+    const style = doc.createElement("style");
     style.textContent = candidateCss;
-    document.head.appendChild(style);
-    return style;
+    container.appendChild(style);
+    this.styleInjectedDocMap.set(doc, style);
+  }
+
+  /**
+   * WeakMapではないので、定期的に破棄されたやつがいないか確認してクリーンに保つ
+   */
+  private refreshStyleInjectedDocs() {
+    for (const [doc, style] of this.styleInjectedDocMap) {
+      // styleが実際のDOMに接続されていないか、docのwindowが破棄されている場合は削除する
+      if (!style.isConnected || !doc.defaultView) {
+        style.remove();
+        this.styleInjectedDocMap.delete(doc);
+      }
+    }
   }
 
   /**
@@ -162,10 +184,10 @@ export class CloseSniperLite {
   }
 
   private fire() {
-    const c = this.ccm.focusedCandidate;
-    if (c) {
-      fire(c.elem);
-      this.firedElems.add(c.elem);
+    const candidates = this.ccm.focusedCandidate;
+    if (candidates) {
+      fire(candidates.elem);
+      this.firedElems.add(candidates.elem);
     }
     if (this.ccm.refreshCandidates((c) => this.firedElems.has(c.elem)) > 0)
       return;
@@ -199,7 +221,8 @@ export class CloseSniperLite {
     this.ccm.clearCandidates();
     this.km.destroy();
     this.uiHost.destroy();
-    this.markerStyle.remove();
+    this.styleInjectedDocMap.forEach((style) => style.remove());
+    this.styleInjectedDocMap.clear(); // weakMapではないので、iframeが消えても参照が残っている場合があるので参照をクリアする
     this.onDestroy();
   }
 }

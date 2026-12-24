@@ -1,5 +1,35 @@
 "use strict";
 (() => {
+  // src/core/findCloseCandidates/frames.ts
+  function* walkDocs(root = document, frames = [], maxDepth = 10) {
+    yield { doc: root, frames };
+    if (frames.length >= maxDepth) return;
+    for (const frame of root.querySelectorAll("iframe")) {
+      const r = frame.getBoundingClientRect();
+      const view = root.defaultView;
+      if (r.width <= 0 || r.height <= 0) continue;
+      if (r.bottom < 0 || r.top > view.innerHeight) continue;
+      if (r.right < 0 || r.left > view.innerWidth) continue;
+      let doc = null;
+      try {
+        doc = frame.contentDocument;
+      } catch {
+      }
+      if (doc) yield* walkDocs(doc, [...frames, frame], maxDepth);
+    }
+  }
+  function frameOffset(frames) {
+    let x = 0;
+    let y = 0;
+    for (const f of frames) {
+      const r = f.getBoundingClientRect();
+      const cs = f.ownerDocument.defaultView.getComputedStyle(f);
+      x += r.left + f.clientLeft + parseFloat(cs.paddingLeft);
+      y += r.top + f.clientTop + parseFloat(cs.paddingTop);
+    }
+    return { x, y };
+  }
+
   // src/core/findCloseCandidates/rules.ts
   var CLOSE_LABEL_EXACT = /^(close|dismiss|閉じる|とじる|消す|skip|スキップ)$/i;
   var CLOSE_LABEL_PARTIAL = /(close|dismiss|閉じる|とじる|消す|skip|スキップ)/i;
@@ -103,7 +133,7 @@
       condition: (ctx) => {
         let p = ctx.elem.parentElement;
         for (let i = 0; i < 3 && p; i++, p = p.parentElement) {
-          if (CLOSE_IDCLS.test(p.className.toString()) || CLOSE_IDCLS.test(p.id))
+          if (CLOSE_IDCLS.test(p.getAttribute("class") || "") || CLOSE_IDCLS.test(p.id))
             return true;
         }
         return false;
@@ -123,8 +153,7 @@
       score: 15,
       reason: "\u67A0\u306E\u9685\u306B\u914D\u7F6E\u3055\u308C\u3066\u3044\u308B",
       condition: (c) => {
-        const win = c.elem.ownerDocument.defaultView;
-        const frame = findFrame(c.elem, c.rect) ?? new DOMRect(0, 0, win.innerWidth, win.innerHeight);
+        const frame = findFrame(c.elem, c.rect) ?? new DOMRect(0, 0, c.win.innerWidth, c.win.innerHeight);
         const t = CORNER_THRESHOLD;
         const nearLeft = c.rect.left - frame.left <= t;
         const nearRight = frame.right - c.rect.right <= t;
@@ -175,7 +204,7 @@
         break;
       }
       visited.push(p);
-      const pos = getComputedStyle(p).position;
+      const pos = ctx.win.getComputedStyle(p).position;
       if (pos === "fixed" || pos === "sticky") {
         result = true;
         break;
@@ -194,7 +223,7 @@
   }
   function hasBeforeAfterCssX(ctx) {
     const angles = ["::before", "::after"].map((p) => {
-      const t = getComputedStyle(ctx.elem, p).transform;
+      const t = ctx.win.getComputedStyle(ctx.elem, p).transform;
       const m = t.match(/matrix\(([^,]+),\s*([^,]+)/);
       return m ? Math.round(Math.atan2(+m[2], +m[1]) * 180 / Math.PI) : null;
     });
@@ -212,33 +241,39 @@
     return true;
   }
 
+  // src/core/findCloseCandidates/util.ts
+  function getFrameWindow(elem) {
+    const win = elem.ownerDocument.defaultView;
+    return win || null;
+  }
+
   // src/core/findCloseCandidates/getScore.ts
-  function getScoreAndReason(elem, fixedCache) {
+  var keyRules = scoreRules.filter((r) => r.isKeyRule);
+  var subRules = scoreRules.filter((r) => !r.isKeyRule);
+  function getScoreAndReason(info, fixedCache, scoreEverything = false) {
     const result = { score: 0, reasons: new Array(), hasKeyRule: false };
-    const ctx = buildContext(elem, fixedCache);
-    for (const rule of scoreRules) {
+    const ctx = buildContext(info.elem, info.cs, info.rect, fixedCache);
+    const apply = (rule) => {
       if (rule.condition(ctx)) {
         result.score += rule.score;
         result.reasons.push(`${rule.reason}(${rule.score})`);
         if (rule.isKeyRule) result.hasKeyRule = true;
       }
-    }
+    };
+    keyRules.forEach(apply);
+    if (!result.hasKeyRule && !scoreEverything) return result;
+    subRules.forEach(apply);
     return result;
   }
-  function buildContext(elem, fixedCache) {
-    const cs = getComputedStyle(elem);
-    const beforeText = getComputedStyle(elem, "::before").content.replace(
-      /^["']|["']$/g,
-      ""
-    );
-    const afterText = getComputedStyle(elem, "::after").content.replace(
-      /^["']|["']$/g,
-      ""
-    );
+  function buildContext(elem, cs, rect, fixedCache) {
+    const win = getFrameWindow(elem) ?? window;
+    const beforeText = win.getComputedStyle(elem, "::before").content.replace(/^["']|["']$/g, "");
+    const afterText = win.getComputedStyle(elem, "::after").content.replace(/^["']|["']$/g, "");
     return {
+      win,
       elem,
       cs,
-      rect: elem.getBoundingClientRect(),
+      rect,
       labels: ["aria-label", "title", "alt"].map((a) => elem.getAttribute(a)?.trim()).filter((v) => !!v),
       text: (elem.textContent || "").trim(),
       beforeText,
@@ -274,7 +309,7 @@
     return elem.hasAttribute("tabindex");
   }
   function hasOnClick(elem) {
-    return elem instanceof HTMLElement && typeof elem.onclick === "function";
+    return elem.nodeType === Node.ELEMENT_NODE && typeof elem.onclick === "function";
   }
   function seemsClickable(elem, cs) {
     return elem.matches("a,button,[role=button],[onclick]") || cs.cursor === "pointer";
@@ -284,12 +319,18 @@
   var MAX_HEIGHT = 200;
   var MIN_SIZE = 0;
   function preFilter(elem) {
+    const win = getFrameWindow(elem);
+    if (!win) return null;
     const rect = elem.getBoundingClientRect();
-    return isProperSize(rect) && isOnScreen(rect) && !isSVGComponent(elem) && !isHidden(elem);
+    if (!isProperSize(rect) || !isOnScreen(rect, win)) return null;
+    if (isSVGComponent(elem, win)) return null;
+    const cs = win.getComputedStyle(elem);
+    if (isHidden(cs)) return null;
+    return { rect, cs };
   }
-  function isOnScreen(rect) {
-    if (rect.bottom < 0 || rect.top > window.innerHeight) return false;
-    if (rect.right < 0 || rect.left > window.innerWidth) return false;
+  function isOnScreen(rect, win) {
+    if (rect.bottom < 0 || rect.top > win.innerHeight) return false;
+    if (rect.right < 0 || rect.left > win.innerWidth) return false;
     return true;
   }
   function isProperSize(rect) {
@@ -300,49 +341,32 @@
     if (rect.width <= MIN_SIZE || rect.height <= MIN_SIZE) return false;
     return true;
   }
-  function isHidden(elem) {
-    const cs = getComputedStyle(elem);
+  function isHidden(cs) {
     return cs.display === "none" || cs.visibility === "hidden" || +cs.opacity === 0;
   }
-  function isSVGComponent(elem) {
-    return elem instanceof SVGElement && !(elem instanceof SVGSVGElement);
+  function isSVGComponent(elem, win) {
+    return elem instanceof win.SVGElement && !(elem instanceof win.SVGSVGElement);
   }
 
   // src/core/findCloseCandidates/index.ts
-  var MIN_SCORE = 65;
-  function findCloseCandidatesDeep(root = document, offsetLeft = 0, offsetTop = 0, depth = 0) {
-    const results = findCloseCandidates(root).map((c) => ({
-      ...c,
-      offsetLeft,
-      offsetTop
-    }));
-    if (depth >= 6) return results;
-    for (const frame of root.querySelectorAll("iframe")) {
-      let doc = null;
-      try {
-        doc = frame.contentDocument;
-      } catch {
-        doc = null;
-      }
-      if (!doc) continue;
-      const r = frame.getBoundingClientRect();
-      results.push(
-        ...findCloseCandidatesDeep(
-          doc,
-          offsetLeft + r.left,
-          offsetTop + r.top,
-          depth + 1
-        )
-      );
+  function findCloseCandidatesDeep(root = document) {
+    const results = [];
+    for (const { doc, frames } of walkDocs(root)) {
+      for (const c of findCloseCandidates(doc)) results.push({ ...c, frames });
     }
     return results.sort((a, b) => b.score - a.score);
   }
+  var MIN_SCORE = 65;
   function findCloseCandidates(root = document) {
     const elems = [...root.querySelectorAll("*")];
     const fixedCache = /* @__PURE__ */ new WeakMap();
-    const scored = elems.filter(preFilter).map((elem) => ({
-      elem,
-      ...getScoreAndReason(elem, fixedCache),
+    const scored = elems.map((elem) => {
+      const filtered = preFilter(elem);
+      if (!filtered) return null;
+      return { elem, ...filtered };
+    }).filter((info) => info !== null).map((info) => ({
+      elem: info.elem,
+      ...getScoreAndReason(info, fixedCache),
       kind: "element"
     })).filter((c) => c.score >= MIN_SCORE).filter((c) => c.hasKeyRule).sort((a, b) => b.score - a.score);
     const deduped = scored.filter(
@@ -389,12 +413,14 @@
       width: 1,
       height: 1
     };
-    return click({
+    const result = click({
       target: elem,
       pointerEventDispatcher: (t, c) => P ? elem.dispatchEvent(new P(t, { ...ptr, ...c })) : true,
       mouseEventDispatcher: (t, c) => elem.dispatchEvent(new M(t, { ...base, ...c })),
       isPointerEventSupported: !!P
     });
+    releaseFocusFromIframe();
+    return result;
   }
   function click({
     target: elem,
@@ -415,6 +441,17 @@
     if (pointerDownOk) m("mouseup", { buttons: 0, detail: 1 });
     const clickInit = { buttons: 0, detail: 1 };
     return P ? p("click", clickInit) : m("click", clickInit);
+  }
+  function releaseFocusFromIframe() {
+    const a = document.activeElement;
+    if (!(a instanceof HTMLIFrameElement)) return;
+    a.blur();
+    const tmp = document.createElement("span");
+    tmp.tabIndex = -1;
+    tmp.style.cssText = "position:fixed;top:0;left:0;outline:none";
+    (document.body ?? document.documentElement).appendChild(tmp);
+    tmp.focus({ preventScroll: true });
+    tmp.remove();
   }
 
   // src/ui/common.ts
@@ -851,6 +888,7 @@
       },
       destroy() {
         reticle.remove();
+        style.remove();
       }
     };
   }
@@ -874,6 +912,7 @@
     opt.root.appendChild(toast);
     setTimeout(() => {
       toast.remove();
+      style.remove();
     }, opt.durationMs ?? 3e3);
   }
 
@@ -1024,6 +1063,7 @@
   var ReticleManager = class {
     reticle = null;
     rafId = null;
+    isTracking = false;
     stopTracking = null;
     //** すでに存在する照準を破棄し、新しい照準を生成する */
     setTarget(c, root) {
@@ -1050,49 +1090,35 @@
       const r = elem.getBoundingClientRect();
       let x = r.left + r.width / 2;
       let y = r.top + r.height / 2;
-      let win = elem.ownerDocument.defaultView;
-      while (win && win !== window && win.frameElement) {
-        const frame = win.frameElement;
-        const fr = frame.getBoundingClientRect();
-        x += fr.left + frame.clientLeft;
-        y += fr.top + frame.clientTop;
-        win = win.parent;
-      }
+      const offset = frameOffset(c.frames);
+      x += offset.x;
+      y += offset.y;
       return { x, y };
     }
+    /** 要素の位置を追跡し、照準を更新する
+     * 現状照準は1つしかないので、毎フレーム更新しても問題ないという判断。
+     * @param c - 追跡する要素
+     */
     startTracking(c) {
+      if (this.isTracking || this.rafId !== null) return;
       const update = () => {
-        if (this.rafId !== null) return;
-        this.rafId = requestAnimationFrame(() => {
-          this.rafId = null;
-          const pos = this.elemCenter(c);
-          if (pos) {
-            this.reticle?.updatePositionFromPx(pos.x, pos.y);
-          } else {
-            this.clear();
-          }
-        });
-      };
-      const wins = [];
-      let w = c.elem.ownerDocument.defaultView;
-      while (w) {
-        wins.push(w);
-        if (w === window || !w.frameElement) break;
-        w = w.parent;
-      }
-      const opts = { capture: true, passive: true };
-      for (const win of wins) {
-        win.addEventListener("scroll", update, opts);
-        win.addEventListener("resize", update, opts);
-      }
-      this.stopTracking = () => {
-        for (const win of wins) {
-          win.removeEventListener("scroll", update, opts);
-          win.removeEventListener("resize", update, opts);
+        if (!this.isTracking) return;
+        this.rafId = null;
+        const pos = this.elemCenter(c);
+        if (pos) {
+          this.reticle?.updatePositionFromPx(pos.x, pos.y);
+          this.rafId = requestAnimationFrame(update);
+        } else {
+          this.clear();
         }
+      };
+      this.isTracking = true;
+      this.stopTracking = () => {
+        this.isTracking = false;
         if (this.rafId !== null) cancelAnimationFrame(this.rafId);
         this.rafId = null;
       };
+      update();
     }
   };
 
@@ -1107,7 +1133,9 @@
     firedElems = /* @__PURE__ */ new WeakSet();
     onDestroy;
     mode;
-    markerStyle;
+    // 最後のdestroyの全数調査で確実にremoveするために、weakmapではなく普通のmapで保持する。
+    // todo:ただこの仕事は、別のクラスに委譲することも考えて。ちょっと抱え込みすぎ
+    styleInjectedDocMap = /* @__PURE__ */ new Map();
     // 二重終了防止フラグ
     finished = false;
     destroyed = false;
@@ -1115,14 +1143,15 @@
       this.onDestroy = onDestroy2 ?? (() => {
       });
       this.mode = mode ?? "lite";
-      this.markerStyle = this.injectStyles();
       this.uiHost = createUiHost();
       this.rm = new ReticleManager();
       this.ccm = new CloseCandidatesManager({
         refreshOnInit: false,
         // 以下のハンドラはアロー関数でないとthisの対象がCloseSniperにならないので注意
         onAfterRefresh: (candidates) => {
+          this.refreshStyleInjectedDocs();
           candidates.forEach((c) => {
+            this.injectStyles(c.elem.ownerDocument);
             c.elem.classList.add("close-sniper-candidate");
           });
         },
@@ -1195,11 +1224,26 @@
       }
       this.litePopToast("\u60AA\u8CEA\u306A\u5E83\u544A\u306B\u5BFE\u3057\u3066\u5F37\u70C8\u306A\u4E0D\u6E80\u3068\u65AD\u56FA\u305F\u308B\u53CD\u5BFE\u3092\u8868\u660E");
     }
-    injectStyles() {
-      const style = document.createElement("style");
+    injectStyles(doc = document) {
+      const existing = this.styleInjectedDocMap.get(doc);
+      if (existing?.isConnected) return;
+      const container = doc.head ?? doc.documentElement ?? doc.body;
+      if (!container) return;
+      const style = doc.createElement("style");
       style.textContent = candidate_marker_default;
-      document.head.appendChild(style);
-      return style;
+      container.appendChild(style);
+      this.styleInjectedDocMap.set(doc, style);
+    }
+    /**
+     * WeakMapではないので、定期的に破棄されたやつがいないか確認してクリーンに保つ
+     */
+    refreshStyleInjectedDocs() {
+      for (const [doc, style] of this.styleInjectedDocMap) {
+        if (!style.isConnected || !doc.defaultView) {
+          style.remove();
+          this.styleInjectedDocMap.delete(doc);
+        }
+      }
     }
     /**
      * ページ内の候補を検索する
@@ -1236,12 +1280,12 @@
       this.ccm.setFocusToPrevCandidate();
     }
     fire() {
-      const c = this.ccm.focusedCandidate;
-      if (c) {
-        fire(c.elem);
-        this.firedElems.add(c.elem);
+      const candidates = this.ccm.focusedCandidate;
+      if (candidates) {
+        fire(candidates.elem);
+        this.firedElems.add(candidates.elem);
       }
-      if (this.ccm.refreshCandidates((c2) => this.firedElems.has(c2.elem)) > 0)
+      if (this.ccm.refreshCandidates((c) => this.firedElems.has(c.elem)) > 0)
         return;
       const msg = "\u3059\u3079\u3066\u306E\u5019\u88DC\u306B\u75DB\u6483\u3092\u4E0E\u3048\u307E\u3057\u305F";
       this.quickFinish(msg);
@@ -1269,7 +1313,8 @@
       this.ccm.clearCandidates();
       this.km.destroy();
       this.uiHost.destroy();
-      this.markerStyle.remove();
+      this.styleInjectedDocMap.forEach((style) => style.remove());
+      this.styleInjectedDocMap.clear();
       this.onDestroy();
     }
   };
