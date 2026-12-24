@@ -10,8 +10,8 @@
     "url": "git+https://github.com/rinosakinoko/close-sniper.git"
   },
   "scripts": {
-    "build": "node build-config/build.ts",
-    "dev": "node build-config/dev.ts"
+    "build": "node build/build.ts",
+    "dev": "node build/dev.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
