@@ -17,3 +17,6 @@ Thumbs.db
 
 # Node
 node_modules/
+
+# 実際の広告の例を入れておく。test-harnessで再現する用。test-harnessので再現するときは実際の企業名やサービス名を使うのは避けること。
+actual-example/

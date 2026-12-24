@@ -35,6 +35,7 @@ export function createReticle(opts: ReticleOptions): Reticle {
     },
     destroy() {
       reticle.remove();
+      style.remove();
     },
   };
 }

@@ -1,9 +1,11 @@
 import { createReticle, type Reticle } from "./../ui/reticle.js";
 import type { PositionedCandidate } from "./../core/findCloseCandidates/types.js";
+import { frameOffset } from "../core/index.js";
 
 export class ReticleManager {
   private reticle: Reticle | null = null;
   private rafId: number | null = null;
+  private isTracking: boolean = false;
   private stopTracking: (() => void) | null = null;
 
   //** すでに存在する照準を破棄し、新しい照準を生成する */
@@ -36,70 +38,48 @@ export class ReticleManager {
     let x = r.left + r.width / 2;
     let y = r.top + r.height / 2;
 
-    // iframeのオフセットを毎回計算し直す（親のスクロールで変わるため）
-    // iframeの中のiframeをたどりまくって相対座標を全部連結してビューポート座標に変換する
-    let win: Window | null = elem.ownerDocument.defaultView; // 直属のwindowオブジェクト取得(iframeならiframeのwindow)
-
-    // win!==window: トップではないのでiframeの中にいる
-    // win.frameElement で、iframeのDOM要素を取得できる(nullならトップのwindowかクロスオリジン)
-    while (win && win !== window && win.frameElement) {
-      const frame = win.frameElement as HTMLElement;
-      const fr = frame.getBoundingClientRect();
-      x += fr.left + frame.clientLeft; // iframeのborder分
-      y += fr.top + frame.clientTop;
-      win = win.parent; // 視点を親のwindowに移す
-    }
+    const offset = frameOffset(c.frames);
+    x += offset.x;
+    y += offset.y;
     return { x, y };
   }
 
+  /** 要素の位置を追跡し、照準を更新する
+   * 現状照準は1つしかないので、毎フレーム更新しても問題ないという判断。
+   * @param c - 追跡する要素
+   */
   private startTracking(c: PositionedCandidate) {
+    if (this.isTracking || this.rafId !== null) return; // すでにトラッキング中なら何もしない
+
     const update = () => {
-      if (this.rafId !== null) return;
-      this.rafId = requestAnimationFrame(() => {
-        // 1フレームに1回だけ更新する
-        // rafIdは、requestAnimationFrameが予約されているか判定するフラグ
-        // 0なら予約されていない、0以外なら予約されている
-        // ただ、オバーフロートかで予約あるのに0になることも可能性としてはあるので、nullで管理するのが安全
-        // [requestAnimationFrame](https://developer.mozilla.org/ja/docs/Web/API/Window/requestAnimationFrame)
+      if (!this.isTracking) return; // トラッキングが終了していたら何もしない
+      this.rafId = null; // 予約が実行されたので、予約フラグを解除する
 
-        this.rafId = null;
-
-        const pos = this.elemCenter(c);
-        // 照準の位置を更新、もう要素が消えていたら照準を破棄
-        if (pos) {
-          this.reticle?.updatePositionFromPx(pos.x, pos.y);
-        } else {
-          this.clear();
-        }
-      });
+      const pos = this.elemCenter(c);
+      // 照準の位置を更新、もう要素が消えていたら照準を破棄
+      if (pos) {
+        this.reticle?.updatePositionFromPx(pos.x, pos.y);
+        this.rafId = requestAnimationFrame(update);
+      } else {
+        this.clear();
+      }
     };
 
-    // 要素がいるwindowから、トップまでのwindowをすべて集める
-    // iframe、windowどちらが動いても検知できるようにね
-    const wins: Window[] = [];
-    let w: Window | null = c.elem.ownerDocument.defaultView;
-    while (w) {
-      wins.push(w);
-      if (w === window || !w.frameElement) break;
-      w = w.parent;
-    }
+    // requestAnimationFrameについての補足：
+    // 次の描画時に処理するように予約する
+    // 1フレームごとに処理を繰り返すために使用している
+    // rafIdは、requestAnimationFrameが予約されているか判定するフラグ
+    // 0なら予約されていない、0以外なら予約されている
+    // ただ、オバーフロートかで予約あるのに0になることも可能性としてはあるので、nullで管理するのが安全
+    // [requestAnimationFrame](https://developer.mozilla.org/ja/docs/Web/API/Window/requestAnimationFrame)
 
-    // capture:true にして、ページ内のスクロールイベントをすべてキャプチャフェーズで拾う
-    // 独習JSのp464参考
-    // passive:trueにして、処理内でpreventDefaultを呼ばないことを明示してパフォーマンスを向上させる
-    const opts = { capture: true, passive: true } as const;
-    for (const win of wins) {
-      win.addEventListener("scroll", update, opts);
-      win.addEventListener("resize", update, opts);
-    }
-
+    this.isTracking = true;
     this.stopTracking = () => {
-      for (const win of wins) {
-        win.removeEventListener("scroll", update, opts);
-        win.removeEventListener("resize", update, opts);
-      }
+      this.isTracking = false;
       if (this.rafId !== null) cancelAnimationFrame(this.rafId);
       this.rafId = null;
     };
+
+    update(); // 全部の準備を整えてから、update関数を回し始める
   }
 }

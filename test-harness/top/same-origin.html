@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>F05 同じオリジンの子ページ</title>
+    <script src="/shared/mock-hook.js"></script>
+    <link rel="stylesheet" href="/shared/harness.css" />
+    <script src="/shared/harness.js"></script>
+  </head>
+  <body class="h-framebody">
+    <!-- トップと同じオリジン。親の FrameAgent が contentDocument から直接たどれる -->
+    <div class="ad alt2" data-case="F05" style="position: fixed; inset: 0">
+      <a class="ad-body" href="#" data-ha><strong>同じオリジンの広告</strong><small>/top/same-origin.html</small></a>
+      <span
+        data-hx
+        role="button"
+        aria-label="閉じる"
+        style="position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; line-height: 20px; text-align: center; background: rgba(0, 0, 0, 0.5); border-radius: 50%; cursor: pointer"
+        >✕</span
+      >
+    </div>
+    <script>
+      Harness.register([
+        { id: "F05", expect: "hit", title: "同じオリジンの別ページ(src)の span role=button「✕」" },
+      ]);
+    </script>
+  </body>
+</html>

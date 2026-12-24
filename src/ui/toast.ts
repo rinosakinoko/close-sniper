@@ -26,5 +26,6 @@ export function popToast(opt: ToastOptions) {
 
   setTimeout(() => {
     toast.remove();
+    style.remove();
   }, opt.durationMs ?? 3000);
 }

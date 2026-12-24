@@ -1,3 +1,17 @@
+/**
+ * - ⚠️注意⚠️: トップのコントローラーが、iframe内のAgentからこのfire関数が呼ばれたことの通知を受け取ったら、**トップ側で、必ずreleaseFocusFromIframeを呼ぶこと！！**
+ * - 背景: iframe内の要素をクリックしたあとに、要素が残り続けるとそこにフォーカスが当たったままになり、CloseSniperがキーを受け付けることができなくなる問題が発生したので。
+ * ```js
+ * // めっちゃざっくりやけど、コントローラー側でAgentにクリックを頼んだあとにこんな感じの処理を書くイメージで
+ * async function fireCandidate(c: Candidate) {
+ * try {
+ *   return await transport.click(c.frameId, c.id);
+ * } finally {
+ *   releaseFocusFromIframe(); // 成功・失敗・タイムアウトのどれでも戻す
+ * }
+ *}
+ * ```
+ */
 export function fire(elem: Element): boolean {
   const win = elem.ownerDocument.defaultView;
   if (!win) return false;
@@ -33,7 +47,7 @@ export function fire(elem: Element): boolean {
     height: 1,
   };
 
-  return click({
+  const result = click({
     target: elem,
     pointerEventDispatcher: (t, c) =>
       P ? elem.dispatchEvent(new P(t, { ...ptr, ...c })) : true,
@@ -41,6 +55,8 @@ export function fire(elem: Element): boolean {
       elem.dispatchEvent(new M(t, { ...base, ...c })),
     isPointerEventSupported: !!P,
   });
+  releaseFocusFromIframe(); // フォーカスが当たったままだと、次の候補に移動できないことがあるので、フォーカスを外す
+  return result;
 }
 
 type clickOpts = {
@@ -83,4 +99,23 @@ function click({
   // clickは今の仕様ではPointerEvent
   const clickInit = { buttons: 0, detail: 1 };
   return P ? p("click", clickInit) : m("click", clickInit);
+}
+
+/**
+ * iframeからフォーカスを回収する
+ * iframe内にフォーカスが当たったままだと、キー操作が効かなくなるのでその対策。
+ * **トップのコントローラーがクリック結果の報告を受け取ったときにもこの処理を呼ぶこと！！**
+ * トップから見れば、activeElementはそのフレームのiframeなので、この関数をもう一度呼ぶだけでフォーカスを回収できる。
+ */
+export function releaseFocusFromIframe() {
+  const a = document.activeElement;
+  if (!(a instanceof HTMLIFrameElement)) return;
+  a.blur();
+  const tmp = document.createElement("span");
+  tmp.tabIndex = -1;
+  tmp.style.cssText = "position:fixed;top:0;left:0;outline:none";
+  // document.body は、frameset のページでは null になるので一応予備も置いとく...まあ最近のサイトはほとんどないし、なくていいんじゃねとか思うが一応
+  (document.body ?? document.documentElement).appendChild(tmp);
+  tmp.focus({ preventScroll: true });
+  tmp.remove();
 }

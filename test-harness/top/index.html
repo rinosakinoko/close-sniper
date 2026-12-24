@@ -1,0 +1,956 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CloseSniper テストハーネス</title>
+    <!-- ?mockhook=1 のときだけ動く参考hook。ほかのスクリプトより先に読むこと -->
+    <script src="/shared/mock-hook.js"></script>
+    <link rel="stylesheet" href="/shared/harness.css" />
+    <script src="/shared/harness.js"></script>
+    <style>
+      body { padding-bottom: 140px; overflow-x: hidden; }
+
+      /* R07 ats-slider: 中身が空で、::before の背景画像だけで×を描く */
+      #ats-slider-button-16 {
+        position: absolute; top: -26px; right: 0; width: 26px; height: 26px;
+        border: 0; padding: 0; background: #fff; cursor: pointer;
+      }
+      #ats-slider-button-16::before {
+        content: ""; display: block; width: 24px; height: 24px; margin: 1px;
+        background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg width='24' height='24' viewBox='338 4 16 18' fill='black' fill-opacity='0.6' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M354 9.31L352.69 8l-5.19 5.19L342.31 8 341 9.31l5.19 5.19-5.19 5.19 1.31 1.31 5.19-5.19 5.19 5.19 1.31-1.31-5.19-5.19z' fill-rule='evenodd'/%3E%3C/svg%3E");
+      }
+      /* R08 ::before のテキストで「広告を閉じる」 */
+      #pfx_interstitial_close_wrapper { position: absolute; top: 4px; right: 4px; }
+      #pfx_interstitial_close { cursor: pointer; background: rgba(0,0,0,.6); padding: 2px 6px; border-radius: 3px; font-size: 11px; }
+      #pfx_interstitial_close::before { content: "広告を閉じる"; color: #fff; }
+      /* R03 / R09 中身が空のボタン(背景画像で×) */
+      .smarttag-adx-inst__close-btn,
+      .branchpop-button-close {
+        position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; border: 0; padding: 0; cursor: pointer;
+        background: #fff url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 6l12 12M18 6L6 18' stroke='%23333' stroke-width='2.5'/%3E%3C/svg%3E") center / 16px no-repeat;
+        border-radius: 50%;
+      }
+      .branchpop-button-close { left: 4px; right: auto; border-radius: 0; }
+      /* R13 Font Awesome の fa-times(フォントは読み込まない=実サイトでフォントが遅れたときと同じ) */
+      .popup-content-close { position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; text-align: center; cursor: pointer; }
+      .fa-times::before { content: "\f00d"; font-family: "Font Awesome 5 Free"; font-style: normal; }
+      /* R06 material-icons(フォントなしだと "close" という文字のまま見える) */
+      .CloseButton_root_KmVsH { position: absolute; transform: translateY(-100%); top: 0; right: 0; background: #696969; }
+      .CloseButton_button_q9mtb { padding: 2px 4px; cursor: pointer; }
+      .material-icons { font-size: 12px; color: #000; }
+      /* D01 SNSの共有アイコン(「𝕏」の文字が×に見える) */
+      .SnsIcon { display: inline-block; width: 28px; height: 28px; border-radius: 50%; background: #000; color: #fff; text-align: center; line-height: 28px; cursor: pointer; }
+      .SnsIcon-x::before { content: "𝕏"; }
+      /* X07 全画面インタースティシャル(本物の fixed。舞台に閉じ込めない) */
+      #x07 { position: fixed; inset: 0; z-index: 2147483000; background: rgba(0,0,0,.55); display: none; }
+      #x07.on { display: block; }
+      #x07 .ad { position: absolute; left: 50%; top: 50%; width: 300px; height: 250px; transform: translate(-50%,-50%); }
+      /* X08 画面下のアンカー広告(本物の fixed) */
+      #x08 { position: fixed; left: 0; right: 0; bottom: 0; height: 70px; z-index: 2147482000; }
+      #x08.is-done { display: none; }
+    </style>
+  </head>
+  <body>
+    <div class="h-wrap">
+      <h1>CloseSniper テストハーネス</h1>
+      <p class="h-note">
+        各ケースの×を CloseSniper で押すと、結果表に「✅」が付きます。手で押した場合は「手動」、CloseSniperが押した場合は「スクリプト」と記録されます(<code>event.isTrusted</code> で判定)。
+        「🚫 検出しない」のケースは、光ったら誤検出です。詳しくは <code>test-harness/README.md</code> を見てください。
+      </p>
+      <div id="h-panel"></div>
+
+      <!-- ================================================================ -->
+      <h2>B. 基本(仕様書の最小セット)</h2>
+      <p class="h-note">listener / onclick の有無を見分けるため、B02〜B08 は文字・class・aria などのヒントを付けていません。</p>
+      <div class="h-grid">
+        <section class="h-stage" data-case="B01" data-expect="hit">
+          <p class="h-cap"><b>B01</b> 普通の &lt;button&gt;×</p>
+          <div class="ad pos-float">
+            <a class="ad-body" href="#" data-ha><strong>サンプル広告</strong><small>今だけ特別価格</small></a>
+            <button type="button" data-hx style="position:absolute;top:4px;right:4px;width:22px;height:22px;padding:0;font-size:14px;line-height:1">×</button>
+          </div>
+        </section>
+
+        <section class="h-stage" data-case="B02" data-expect="hook">
+          <p class="h-cap"><b>B02</b> listenerだけの×(&lt;div&gt; + addEventListener、SVGの×)</p>
+          <div class="ad pos-float">
+            <a class="ad-body" href="#" data-ha><strong>サンプル広告</strong><small>listener only</small></a>
+            <div id="b02x" style="position:absolute;top:4px;right:4px;width:20px;height:20px;background:rgba(0,0,0,.5);border-radius:50%">
+              <svg viewBox="0 0 20 20" width="20" height="20"><path d="M6 6l8 8M14 6l-8 8" stroke="#fff" stroke-width="2" /></svg>
+            </div>
+          </div>
+        </section>
+
+        <section class="h-stage" data-case="B03" data-expect="hook">
+          <p class="h-cap"><b>B03</b> onclick プロパティ(<code>el.onclick = fn</code>)の×</p>
+          <div class="ad alt pos-float">
+            <a class="ad-body" href="#" data-ha><strong>サンプル広告</strong><small>onclick property</small></a>
+            <div id="b03x" style="position:absolute;top:4px;right:4px;width:18px;height:18px;background:#fff">
+              <svg viewBox="0 0 18 18" width="18" height="18"><path d="M4 4l10 10M14 4L4 14" stroke="#333" stroke-width="2" /></svg>
+            </div>
+          </div>
+        </section>
+
+        <section class="h-stage" data-case="B04" data-expect="hit">
+          <p class="h-cap"><b>B04</b> インライン属性 onclick="…" の×(hookなしでも hasAttribute で分かる)</p>
+          <div class="ad alt2 pos-float">
+            <a class="ad-body" href="#" data-ha><strong>サンプル広告</strong><small>inline onclick</small></a>
+            <div onclick="Harness.hit(this, event)" style="position:absolute;top:4px;right:4px;width:18px;height:18px;background:#fff">
+              <svg viewBox="0 0 18 18" width="18" height="18"><path d="M4 4l10 10M14 4L4 14" stroke="#333" stroke-width="2" /></svg>
+            </div>
+          </div>
+        </section>
+
+        <section class="h-stage" data-case="B05" data-expect="hook">
+          <p class="h-cap"><b>B05</b> 何の変哲もない14pxの四角 + listener(見た目のヒントゼロ)</p>
+          <div class="ad pos-float">
+            <a class="ad-body" href="#" data-ha><strong>サンプル広告</strong><small>plain square</small></a>
+            <div id="b05x" style="position:absolute;top:0;right:0;width:14px;height:14px;background:#555"></div>
+          </div>
+        </section>
+
+        <section class="h-stage" data-case="B06" data-expect="hook">
+          <p class="h-cap"><b>B06</b> click ではなく pointerup だけで閉じる×</p>
+          <div class="ad alt pos-float">
+            <a class="ad-body" href="#" data-ha><strong>サンプル広告</strong><small>pointerup only</small></a>
+            <div id="b06x" style="position:absolute;top:4px;right:4px;width:20px;height:20px;background:#fff;border-radius:3px">
+              <svg viewBox="0 0 20 20" width="20" height="20"><path d="M5 5l10 10M15 5L5 15" stroke="#333" stroke-width="2" /></svg>
+            </div>
+          </div>
+        </section>
+
+        <section class="h-stage" data-case="B07" data-expect="limit">
+          <p class="h-cap"><b>B07</b> touchend だけで閉じる×(PCでは touch イベントを合成しないと押せない)</p>
+          <div class="ad alt2 pos-float">
+            <a class="ad-body" href="#" data-ha><strong>サンプル広告</strong><small>touchend only</small></a>
+            <div id="b07x" style="position:absolute;top:4px;right:4px;width:20px;height:20px;background:#fff;border-radius:3px">
+              <svg viewBox="0 0 20 20" width="20" height="20"><path d="M5 5l10 10M15 5L5 15" stroke="#333" stroke-width="2" /></svg>
+            </div>
+          </div>
+        </section>
+
+        <section class="h-stage" data-case="B08" data-expect="limit">
+          <p class="h-cap"><b>B08</b> イベント委譲だけ(要素にlistenerなし。document で拾う)</p>
+          <div class="ad pos-float">
+            <a class="ad-body" href="#" data-ha><strong>サンプル広告</strong><small>delegated</small></a>
+            <div data-hx style="position:absolute;top:4px;right:4px;width:20px;height:20px;background:rgba(0,0,0,.5)">
+              <svg viewBox="0 0 20 20" width="20" height="20"><path d="M6 6l8 8M14 6l-8 8" stroke="#fff" stroke-width="2" /></svg>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- ================================================================ -->
+      <h2>R. 実際のサイトで見つけた例</h2>
+      <p class="h-note">実際のサイトで見つけた閉じるボタンのマークアップを、ほぼそのまま再現しています。広告の中身は差し替えています。</p>
+      <div class="h-grid">
+        <section class="h-stage" data-case="R01" data-expect="hit">
+          <p class="h-cap"><b>R01</b> &lt;i data-i-elm="close"&gt; + SVG(サイド枠の広告)</p>
+          <div class="ad gray pos-side">
+            <a class="ad-body" href="#" data-ha><strong>PR</strong><small>サイド広告</small></a>
+            <i data-hx data-i-elm="close" style="display:flex;position:absolute;top:0;right:0;background:rgba(255,255,255,0.8);height:15px;padding:1px 2px 1px 0;box-sizing:border-box"><svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 13 13" data-i-elm="close-svg"><g fill-rule="evenodd" fill="#555"><path d="M2.6953 1.90371C2.4763 1.68471 2.1223 1.68471 1.9033 1.90371C1.6853 2.12271 1.6853 2.47671 1.9033 2.69471L5.7085 6.49991L1.9033 10.3051C1.6853 10.5241 1.6853 10.8771 1.9033 11.0961C2.1223 11.3151 2.4763 11.3151 2.6953 11.0961L6.5 7.29141L10.3043 11.0957C10.5233 11.3147 10.8783 11.3147 11.0963 11.0957C11.3143 10.8777 11.3143 10.5237 11.0963 10.3047L7.2915 6.49991L11.0963 2.69511C11.3143 2.47711 11.3143 2.12211 11.0963 1.90411C10.8783 1.68511 10.5233 1.68511 10.3043 1.90411L6.5 5.70841L2.6953 1.90371Z"></path></g></svg></i>
+          </div>
+        </section>
+
+        <section class="h-stage" data-case="R02" data-expect="hit">
+          <p class="h-cap"><b>R02</b> CSS Modules のハッシュ付きclass(_headerCloseButton_48jix_48)</p>
+          <div class="ad alt pos-float">
+            <a class="ad-body" href="#" data-ha><strong>ポップアップ</strong><small>hashed class</small></a>
+            <div data-hx class="_headerCloseButton_48jix_48" style="position:absolute;top:4px;right:4px;cursor:pointer;color:#fff">
+              <svg width="28" height="29" viewBox="0 0 28 29" fill="none" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" clip-rule="evenodd" d="M5.59171 20.8374C5.1361 21.293 5.1361 22.0317 5.59171 22.4873C6.04732 22.9429 6.78601 22.9429 7.24162 22.4873L14 15.729L20.7584 22.4873C21.214 22.9429 21.9527 22.9429 22.4083 22.4873C22.8639 22.0317 22.8639 21.293 22.4083 20.8374L15.6499 14.079L22.4083 7.32067C22.8639 6.86505 22.8639 6.12636 22.4083 5.67075C21.9527 5.21514 21.214 5.21514 20.7584 5.67075L14 12.4291L7.24162 5.67075C6.78601 5.21514 6.04732 5.21514 5.59171 5.67075C5.1361 6.12636 5.1361 6.86505 5.59171 7.32067L12.3501 14.079L5.59171 20.8374Z" fill="currentColor"></path></svg>
+            </div>
+          </div>
+        </section>
+
+        <section class="h-stage" data-case="R03" data-expect="hit">
+          <p class="h-cap"><b>R03</b> 中身が空の &lt;button class="smarttag-adx-inst__close-btn"&gt;(背景画像)</p>
+          <div class="ad alt2 pos-float">
+            <a class="ad-body" href="#" data-ha><strong>モーダル広告</strong><small>empty button</small></a>
+            <button data-hx class="smarttag-adx-inst__close-btn" type="button"></button>
+          </div>
+        </section>
+
+        <section class="h-stage" data-case="R04" data-expect="hit">
+          <p class="h-cap"><b>R04</b> button#gStickyClose &gt; div「×」(画面下sticky)</p>
+          <div class="ad pos-bottom">
+            <a class="ad-body" href="#" data-ha><strong>画面下の広告</strong></a>
+            <button data-hx id="gStickyClose" style="position:absolute;top:-22px;left:50%;transform:translateX(-50%);display:flex;height:22px;padding:0 10px;border:0;background:#333;color:#fff"><div>×</div></button>
+          </div>
+        </section>
+
+        <section class="h-stage" data-case="R05" data-expect="hit">
+          <p class="h-cap"><b>R05</b> button.wbtn_parts_pc + onclick属性「×」(画面右sticky)</p>
+          <div id="slide_wrap_pc" class="ad alt pos-side">
+            <a class="ad-body" href="#" data-ha><strong>右の広告</strong></a>
+            <button type="button" class="wbtn_parts_pc" onclick="Harness.hit(this, event)" style="position:absolute;top:0;left:0">×</button>
+          </div>
+        </section>
+
+        <section class="h-stage" data-case="R06" data-expect="hit">
+          <p class="h-cap"><b>R06</b> material-icons「close」が親子3段(二重検出に注意)</p>
+          <div class="ad gray pos-float" style="top:84px">
+            <a class="ad-body" href="#" data-ha><strong>インストリーム</strong><small>nested</small></a>
+            <div class="CloseButton_root_KmVsH InstreamDom_unfloatButton_OA81H" data-internal-shape="circle" data-internal-countdown="0" data-internal-visible="true" data-gc-test-id="gc-instream-unfloat-button">
+              <div data-hx class="CloseButton_button_q9mtb"><div class="material-icons">close</div></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="h-stage" data-case="R07" data-expect="hit">
+          <p class="h-cap"><b>R07</b> 空の button + ::before の背景SVGだけ(ats-slider、過去に検出失敗)</p>
+          <div id="ats-slider-wrapper-16" class="ats-slider-wrapper" style="position:fixed;right:10px;bottom:10px;width:220px;height:130px">
+            <div id="ats-slider-div-16" class="ats-slider rendered" style="position:relative;height:100%">
+              <button data-hx id="ats-slider-button-16" class="ats-slider-button rendered"></button>
+              <div class="ad alt2" style="height:100%"><a class="ad-body" href="#" data-ha><strong>ワイプ広告</strong><small>slider</small></a></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="h-stage" data-case="R08" data-expect="hit">
+          <p class="h-cap"><b>R08</b> 空のdiv + ::before の文字「広告を閉じる」</p>
+          <div class="ad alt pos-float">
+            <a class="ad-body" href="#" data-ha><strong>インタースティシャル</strong><small>pseudo text</small></a>
+            <div id="pfx_interstitial_close_wrapper"><div data-hx id="pfx_interstitial_close" style="display:block !important"></div></div>
+          </div>
+        </section>
+
+        <section class="h-stage" data-case="R09" data-expect="hit">
+          <p class="h-cap"><b>R09</b> 空の button.branchpop-button-close(左下sticky)</p>
+          <div class="ad pos-bottom" style="right:auto;width:220px;height:100px">
+            <a class="ad-body" href="#" data-ha><strong>左下の広告</strong></a>
+            <button data-hx class="branchpop-button-close js-branchpop-close"></button>
+          </div>
+        </section>
+
+        <section class="h-stage" data-case="R10" data-expect="hit">
+          <p class="h-cap"><b>R10</b> サイドレールの「︿」つまみ(SVGのline、文字もclassのヒントも弱い。過去に検出失敗)</p>
+          <ins class="adsbygoogle adsbygoogle-noablate" data-ad-status="filled" data-side-rail-status="displayed" style="display:block;position:fixed;left:20px;top:40px;margin:0;padding:0;overflow:visible">
+            <div id="aswift_5_host" style="height:120px;width:200px;position:relative;display:inline-block">
+              <div class="ad gray" style="height:120px"><a class="ad-body" href="#" data-ha><strong>サイドレール</strong></a></div>
+            </div>
+            <span class="left-side-rail-edge" style="background:#fafafa;position:absolute;left:0;top:120px;width:200px;height:5px;box-shadow:rgba(0,0,0,.5) 0 1px 5px -1px"></span>
+            <span class="left-side-rail-dismiss-btn" style="background:#fafafa;position:absolute;left:75px;right:75px;top:125px">
+              <svg data-hx style="position:absolute;top:0;display:block;width:50px;height:30px;margin-top:-5px;pointer-events:initial">
+                <path d="M5,5 L5,17 A8,8 0 0,0 13,25 L37,25 A8,8 0 0,0 45,17 L45,5 Z" stroke="#FAFAFA" stroke-width="1" fill="#FAFAFA"></path>
+                <rect x="0" y="0" width="50" height="5" style="fill:#fafafa"></rect>
+                <g stroke="#616161" stroke-width="2px" stroke-linecap="square"><line x1="18" y1="18" x2="25" y2="12"></line><line x1="25" y1="12" x2="32" y2="18"></line></g>
+              </svg>
+            </span>
+          </ins>
+        </section>
+
+        <section class="h-stage" data-case="R11" data-expect="hit">
+          <p class="h-cap"><b>R11</b> &lt;a href="javascript:;" role="button" aria-label="広告を閉じる"&gt;×</p>
+          <div class="ad pos-float" style="left:40px;right:40px">
+            <a class="ad-body" href="#" data-ha><strong>サンプル広告</strong><small>anchor ×</small></a>
+            <a data-hx href="javascript:;" role="button" aria-label="広告を閉じる" style="position:absolute;left:-4px;top:-4px;z-index:2;display:inline-block;width:16px;height:16px;background:rgb(255,153,153);border:2px solid #fff;color:#fff;font:700 14px/16px sans-serif;text-align:center;text-decoration:none;cursor:pointer">×</a>
+          </div>
+        </section>
+
+        <section class="h-stage" data-case="R12" data-expect="hit">
+          <p class="h-cap"><b>R12</b> a.__isboostCloseBtnRight(枠の外の右上にはみ出す×)</p>
+          <div class="ad alt pos-float" style="left:30px;right:50px">
+            <a class="ad-body" href="#" data-ha><strong>サンプル広告</strong><small>outside corner</small></a>
+            <a data-hx href="javascript:;" class="__isboostCloseBtnRight" style="width:10px;height:14px;background:rgb(255,153,153);border:1px solid #fff;border-radius:70px;color:#fff;padding:1px 3px 3px;font-size:10px;line-height:15px;text-align:center;font-weight:bold;position:absolute;z-index:2147483647;text-decoration:none;cursor:pointer;top:-5px;right:-15px">×</a>
+          </div>
+        </section>
+
+        <section class="h-stage" data-case="R13" data-expect="hit">
+          <p class="h-cap"><b>R13</b> div.popup-content-close &gt; i.fas.fa-times(アイコンフォント未読込)</p>
+          <div class="ad alt2 pos-float">
+            <a class="ad-body" href="#" data-ha><strong>ポップアップ</strong><small>icon font</small></a>
+            <div data-hx class="popup-content-close"><i class="fas fa-times"></i></div>
+          </div>
+        </section>
+
+        <section class="h-stage" data-case="R14" data-expect="hit">
+          <p class="h-cap"><b>R14</b> div#close-btn.close-btn「x」(小文字のエックス)</p>
+          <div class="ad pos-float">
+            <a class="ad-body" href="#" data-ha><strong>サンプル広告</strong><small>letter x</small></a>
+            <div data-hx id="close-btn" class="close-btn pc_only" style="position:absolute;top:2px;right:6px;cursor:pointer">x</div>
+          </div>
+        </section>
+
+        <section class="h-stage" data-case="R15" data-expect="hit">
+          <p class="h-cap"><b>R15</b> img.adWrapper_90003403_closer(img自体にlistenerなし。過去に検出失敗)</p>
+          <div class="ad alt pos-float" style="top:84px">
+            <a class="ad-body" href="#" data-ha><strong>サンプル広告</strong><small>img closer</small></a>
+            <img data-hx src="data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Crect width='14' height='14' fill='%23444'/%3E%3Cpath d='M3 3l8 8M11 3l-8 8' stroke='%23fff' stroke-width='1.6'/%3E%3C/svg%3E" class="adWrapper_90003403_closer" style="position:absolute;top:-20px;height:14px;width:14px;display:block;right:0" alt="" />
+          </div>
+        </section>
+
+        <section class="h-stage" data-case="R16" data-expect="hit">
+          <p class="h-cap"><b>R16</b> img alt="閉じる"(cursor:pointer)</p>
+          <div class="ad alt2 pos-float">
+            <a class="ad-body" href="#" data-ha><strong>サンプル広告</strong><small>img alt</small></a>
+            <img data-hx src="data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3E%3Ccircle cx='15' cy='15' r='14' fill='%23000' fill-opacity='.6'/%3E%3Cpath d='M10 10l10 10M20 10L10 20' stroke='%23fff' stroke-width='2'/%3E%3C/svg%3E" alt="閉じる" style="position:absolute;top:0;left:0;height:30px;width:30px;cursor:pointer;z-index:2" />
+          </div>
+        </section>
+
+        <section class="h-stage" data-case="R17" data-expect="hit">
+          <p class="h-cap"><b>R17</b> div#CloseButton &gt; img(丸い×画像。親のidがヒント)</p>
+          <div class="ad pos-float" style="top:84px">
+            <a class="ad-body" href="#" data-ha><strong>サンプル広告</strong><small>parent id</small></a>
+            <div data-hx id="CloseButton"><img src="data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Ccircle cx='10' cy='10' r='10' fill='%23888'/%3E%3Cpath d='M6 6l8 8M14 6l-8 8' stroke='%23fff' stroke-width='2'/%3E%3C/svg%3E" style="border-radius:50%;width:20px;height:20px;position:absolute;left:0;top:-20px" alt="" /></div>
+          </div>
+        </section>
+
+        <section class="h-stage" data-case="R18" data-expect="hit">
+          <p class="h-cap"><b>R18</b> div.wipe-ad-close-button + skewY した span 2本で×を描く</p>
+          <div class="ad alt pos-float" style="top:84px">
+            <a class="ad-body" href="#" data-ha><strong>ワイプ広告</strong><small>skewed lines</small></a>
+            <div data-hx class="wipe-ad-close-button" id="wipe-ad-831-close-button-id" style="position:absolute;box-sizing:content-box;width:20px;height:20px;top:-20px;margin:0;padding:0;background-color:#777;display:block;right:0">
+              <span class="wipe-ad-831-close-button-line" style="position:absolute;width:16px;height:1px;background-color:#fff;top:50%;left:2px;transform:skewY(-45deg)"></span>
+              <span class="wipe-ad-831-close-button-line" style="position:absolute;width:16px;height:1px;background-color:#fff;top:50%;left:2px;transform:skewY(45deg)"></span>
+            </div>
+          </div>
+        </section>
+
+        <section class="h-stage" data-case="R19" data-expect="hit">
+          <p class="h-cap"><b>R19</b> span#close_11133 role="button" + SVG polygon</p>
+          <div class="ad alt2 pos-float">
+            <a class="ad-body" href="#" data-ha><strong>サンプル広告</strong><small>polygon</small></a>
+            <span data-hx id="close_11133" role="button" style="position:absolute;top:4px;right:4px;background:#000;width:17px;height:17px;line-height:12px"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="17" height="17" style="vertical-align:bottom"><g><polygon points="512,52.535 459.467,0.002 256.002,203.462 52.538,0.002 0,52.535 203.47,256.005 0,459.465 52.533,511.998 256.002,308.527 459.467,511.998 512,459.475 308.536,256.005" style="fill:#fff;stroke:#fff;stroke-width:10px"></polygon></g></svg></span>
+          </div>
+        </section>
+
+        <section class="h-stage" data-case="R20" data-expect="hit">
+          <p class="h-cap"><b>R20</b> span#geniee_overlay_close(背景透明の黒い×)</p>
+          <div class="ad gray pos-float">
+            <a class="ad-body" href="#" data-ha><strong>オーバーレイ</strong><small>transparent bg</small></a>
+            <span data-hx id="geniee_overlay_close" role="button" style="position:absolute;top:4px;right:4px;line-height:13px;display:block;background-color:rgba(0,0,0,0);width:13px;height:13px"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" style="vertical-align:bottom;width:13px;height:13px"><g><polygon points="512,52.535 459.467,0.002 256.002,203.462 52.538,0.002 0,52.535 203.47,256.005 0,459.465 52.533,511.998 256.002,308.527 459.467,511.998 512,459.475 308.536,256.005" style="fill:#000;stroke:#000;stroke-width:10px"></polygon></g></svg></span>
+          </div>
+        </section>
+
+        <section class="h-stage" data-case="R21" data-expect="hit">
+          <p class="h-cap"><b>R21</b> span#flexible-sticky-wiped-button(SVG polygon のみ、ヒントなし。過去に検出失敗)</p>
+          <div class="ad pos-float" style="top:84px">
+            <a class="ad-body" href="#" data-ha><strong>ワイプ広告</strong><small>svg only</small></a>
+            <span data-hx id="flexible-sticky-wiped-button" style="position:absolute;top:-20px;left:0;color:#000;width:20px;height:20px;background:#fff"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="20" height="20" style="vertical-align:top"><g><polygon points="512,52.535 459.467,0.002 256.002,203.462 52.538,0.002 0,52.535 203.47,256.005 0,459.465 52.533,511.998 256.002,308.527 459.467,511.998 512,459.475 308.536,256.005" style="fill:#000;stroke:#000;stroke-width:10px"></polygon></g></svg></span>
+          </div>
+        </section>
+
+        <section class="h-stage" data-case="R22" data-expect="hit">
+          <p class="h-cap"><b>R22</b> button#pmfz-x aria-label="閉じる"「×」</p>
+          <div class="ad alt pos-float">
+            <a class="ad-body" href="#" data-ha><strong>サンプル広告</strong><small>aria-label</small></a>
+            <button data-hx id="pmfz-x" type="button" aria-label="閉じる" style="position:absolute;top:4px;right:4px">×</button>
+          </div>
+        </section>
+
+        <section class="h-stage" data-case="R23" data-expect="hit">
+          <p class="h-cap"><b>R23</b> button.sp-overlay-close aria-label="広告を閉じる" + onclick属性</p>
+          <div id="spOverlayAd" class="ad alt2 pos-bottom">
+            <a class="ad-body" href="#" data-ha><strong>スマホ用オーバーレイ</strong></a>
+            <button type="button" class="sp-overlay-close" aria-label="広告を閉じる" onclick="Harness.hit(this, event)" style="position:absolute;top:2px;right:2px">×</button>
+          </div>
+        </section>
+      </div>
+
+      <!-- ================================================================ -->
+      <h2>G. class・id のヒントがない div</h2>
+      <p class="h-note">広告を閉じるゲームで見かけた形を再現しています。見た目と文字だけが手がかりです。</p>
+      <div class="h-grid">
+        <section class="h-stage" data-case="G01" data-expect="hit">
+          <p class="h-cap"><b>G01</b> 枠付きの div「×」</p>
+          <div class="ad gray pos-float"><a class="ad-body" href="#" data-ha><strong>広告</strong></a>
+            <div data-hx style="position:absolute;top:4px;right:4px;width:24px;height:24px;font-size:20px;line-height:20px;color:#555;background-color:rgba(255,255,255,.5);border:1px solid gray;border-radius:4px;font-family:sans-serif;text-align:center;user-select:none">×</div>
+          </div>
+        </section>
+        <section class="h-stage" data-case="G02" data-expect="hit">
+          <p class="h-cap"><b>G02</b> 背景なしの div「✕」</p>
+          <div class="ad gray pos-float"><a class="ad-body" href="#" data-ha><strong>広告</strong></a>
+            <div data-hx style="position:absolute;top:0;right:0;font-size:20px;padding:6px 10px;color:#777;background-color:transparent;font-family:sans-serif;user-select:none">✕</div>
+          </div>
+        </section>
+        <section class="h-stage" data-case="G03" data-expect="hit">
+          <p class="h-cap"><b>G03</b> div「⊗」(過去は低スコア)</p>
+          <div class="ad gray pos-float"><a class="ad-body" href="#" data-ha><strong>広告</strong></a>
+            <div data-hx style="position:absolute;top:4px;right:4px;width:24px;height:24px;font-size:20px;line-height:20px;color:#999;font-family:sans-serif;text-align:center;user-select:none">⊗</div>
+          </div>
+        </section>
+        <section class="h-stage" data-case="G04" data-expect="hit">
+          <p class="h-cap"><b>G04</b> div「広告を閉じる」(過去に検出失敗)</p>
+          <div class="ad gray pos-float"><a class="ad-body" href="#" data-ha><strong>広告</strong></a>
+            <div data-hx style="position:absolute;top:0;right:0;font-size:15px;padding:6px 10px;color:#888;background-color:rgba(255,255,255,.7);user-select:none;white-space:nowrap">広告を閉じる</div>
+          </div>
+        </section>
+        <section class="h-stage" data-case="G05" data-expect="hit">
+          <p class="h-cap"><b>G05</b> div「非表示」(serif)</p>
+          <div class="ad gray pos-float"><a class="ad-body" href="#" data-ha><strong>広告</strong></a>
+            <div data-hx style="position:absolute;top:2px;right:2px;font-size:15px;padding:2px 6px;color:#333;background-color:rgba(255,255,255,.6);font-family:serif;user-select:none">非表示</div>
+          </div>
+        </section>
+        <section class="h-stage" data-case="G06" data-expect="hit">
+          <p class="h-cap"><b>G06</b> 28px の大きい「閉じる」(過去は大きすぎて preFilter で除外)</p>
+          <div class="ad gray pos-float" style="height:150px"><a class="ad-body" href="#" data-ha><strong>広告</strong></a>
+            <div data-hx style="position:absolute;bottom:0;right:0;font-size:28px;padding:8px 16px;color:#666;font-family:cursive;user-select:none;white-space:nowrap">閉じる</div>
+          </div>
+        </section>
+        <section class="h-stage" data-case="G07" data-expect="hit">
+          <p class="h-cap"><b>G07</b> div「Skip」</p>
+          <div class="ad gray pos-float"><a class="ad-body" href="#" data-ha><strong>動画広告</strong></a>
+            <div data-hx style="position:absolute;bottom:4px;right:4px;font-size:14px;padding:4px 10px;color:#999;user-select:none">Skip</div>
+          </div>
+        </section>
+        <section class="h-stage" data-case="G08" data-expect="hit">
+          <p class="h-cap"><b>G08</b> 横に長い赤いピル「閉じる」(過去に検出失敗)</p>
+          <div class="ad gray pos-float" style="height:150px"><a class="ad-body" href="#" data-ha><strong>広告</strong></a>
+            <div data-hx style="position:absolute;bottom:6px;left:50%;transform:translateX(-50%);font-size:10px;line-height:18px;color:#fff;padding:10px 50px;background-color:red;border-radius:10px;user-select:none;white-space:nowrap">閉じる</div>
+          </div>
+        </section>
+        <section class="h-stage h-free" data-case="G09" data-expect="limit">
+          <p class="h-cap"><b>G09</b> ビューポートの外(横向きにしないと見えない)にある「⊗」</p>
+          <div class="ad gray" style="position:absolute;left:24px;right:24px;top:60px;height:130px"><a class="ad-body" href="#" data-ha><strong>広告</strong><small>×は画面の右外</small></a>
+            <div data-hx style="position:absolute;left:calc(100vw + 40px);top:38px;min-width:44px;min-height:44px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:16px">⊗</div>
+          </div>
+        </section>
+      </div>
+
+      <!-- ================================================================ -->
+      <h2>D. おとり(検出してはいけない)</h2>
+      <p class="h-note">これまでに誤検出したもの(実際のサイトで見つけた例の再現)と、画面の隅にありがちなボタンです。光ったら誤検出です。</p>
+      <div class="h-grid">
+        <section class="h-stage" data-case="D01" data-expect="miss">
+          <p class="h-cap"><b>D01</b> SNSの共有アイコン span.SnsIcon-x(「𝕏」の文字が×に見える)</p>
+          <div style="position:fixed;right:8px;top:50px;display:flex;flex-direction:column;gap:6px">
+            <span data-hd class="SnsIcon SnsIcon-x btn-icon" aria-hidden="true"></span>
+            <span data-hd class="SnsIcon" aria-hidden="true">f</span>
+          </div>
+        </section>
+        <section class="h-stage" data-case="D02" data-expect="miss">
+          <p class="h-cap"><b>D02</b> 固定ヘッダーのナビ(トップ / おすすめ / 総合)と検索欄</p>
+          <nav style="position:fixed;top:36px;left:0;right:0;display:flex;gap:12px;padding:8px;background:#333">
+            <a data-hd href="#" style="color:#fff">トップ</a><a data-hd href="#" style="color:#fff">おすすめ</a><a data-hd href="#" style="color:#fff">総合</a>
+            <input data-hd type="search" placeholder="検索" style="margin-left:auto;width:90px" />
+          </nav>
+        </section>
+        <section class="h-stage" data-case="D03" data-expect="miss">
+          <p class="h-cap"><b>D03</b> 動画プレイヤーの操作(Mute / PausePlay / arrow_forward)</p>
+          <div class="ad alt pos-float">
+            <a class="ad-body" href="#" data-ha><strong>動画広告</strong></a>
+            <span data-hd role="button" style="position:absolute;top:4px;right:4px;font-size:11px;cursor:pointer">Mute</span>
+            <button data-hd type="button" style="position:absolute;bottom:4px;left:4px;font-size:11px">PausePlay</button>
+            <div data-hd class="material-icons" style="position:absolute;bottom:4px;right:4px;cursor:pointer;color:#fff">arrow_forward</div>
+          </div>
+        </section>
+        <section class="h-stage" data-case="D04" data-expect="miss">
+          <p class="h-cap"><b>D04</b> 右上のハンバーガーメニュー「☰」</p>
+          <header style="position:fixed;top:36px;left:0;right:0;height:40px;background:#fff;border-bottom:1px solid #ddd">
+            <span style="position:absolute;left:10px;top:9px;font-weight:bold">サイト名</span>
+            <button data-hd type="button" aria-label="メニュー" style="position:absolute;right:6px;top:6px;width:28px;height:28px;padding:0;border:0;background:none;font-size:20px">☰</button>
+          </header>
+        </section>
+        <section class="h-stage" data-case="D05" data-expect="miss">
+          <p class="h-cap"><b>D05</b> 広告の隅の AdChoices「i」マーク</p>
+          <div class="ad alt2 pos-float">
+            <a class="ad-body" href="#" data-ha><strong>広告</strong></a>
+            <a data-hd href="#" aria-label="広告について" style="position:absolute;top:0;right:0;width:15px;height:15px;background:#fff;color:#00aecd;font:bold 11px/15px serif;text-align:center;text-decoration:none">i</a>
+          </div>
+        </section>
+        <section class="h-stage" data-case="D06" data-expect="miss">
+          <p class="h-cap"><b>D06</b> close を含むけど別の意味の単語(disclosure / closet / enclosure)</p>
+          <div style="position:fixed;top:50px;right:8px;display:flex;flex-direction:column;gap:6px;align-items:flex-end">
+            <button data-hd type="button" class="disclosure-toggle">詳細</button>
+            <a data-hd href="#" class="closet-link">クローゼット</a>
+            <a data-hd href="#" id="enclosure-dl">添付</a>
+          </div>
+        </section>
+        <section class="h-stage" data-case="D07" data-expect="miss">
+          <p class="h-cap"><b>D07</b> 右上の検索アイコン(SVG)</p>
+          <div style="position:fixed;top:40px;right:6px">
+            <button data-hd type="button" aria-label="検索" style="width:28px;height:28px;padding:0;border:0;background:#eee;border-radius:50%">
+              <svg viewBox="0 0 20 20" width="16" height="16"><circle cx="8" cy="8" r="5" fill="none" stroke="#333" stroke-width="2" /><path d="M12 12l5 5" stroke="#333" stroke-width="2" /></svg>
+            </button>
+          </div>
+        </section>
+        <section class="h-stage" data-case="D08" data-expect="miss">
+          <p class="h-cap"><b>D08</b> カルーセルの矢印「‹ ›」</p>
+          <div class="ad alt pos-float">
+            <a class="ad-body" href="#" data-ha><strong>おすすめ商品</strong></a>
+            <button data-hd type="button" style="position:absolute;left:2px;top:45px;width:22px;height:30px;padding:0">‹</button>
+            <button data-hd type="button" style="position:absolute;right:2px;top:45px;width:22px;height:30px;padding:0">›</button>
+          </div>
+        </section>
+      </div>
+
+      <!-- ================================================================ -->
+      <h2>F. フレーム</h2>
+      <p class="h-note">
+        F01〜F07 はトップと同じオリジン(about:blank / srcdoc / 同じドメイン / sandbox)、F08〜F20 はクロスオリジン、F21 以降はまたトップと同じオリジンです。F22 はページの一番下にあります。
+        クロスオリジンの中のケースは、読み込みが終わると結果表に自動で追加されます。
+      </p>
+      <div class="h-grid">
+        <section class="h-stage" data-case="F01" data-expect="hit">
+          <p class="h-cap"><b>F01</b> about:blank iframe に document.write で×を流し込む</p>
+          <iframe id="f01" class="h-frame" title="F01"></iframe>
+        </section>
+
+        <section class="h-stage" data-case="F02" data-expect="hook">
+          <p class="h-cap"><b>F02</b> appendChild 直後に document.write(中で listenerだけの×を登録。hookの伝播テスト)</p>
+        </section>
+
+        <section class="h-stage" data-case="F03" data-expect="limit">
+          <p class="h-cap"><b>F03</b> innerHTML で挿入した about:blank(hookの伝播が効かない経路)+ listenerだけの×</p>
+          <div id="f03host"></div>
+        </section>
+
+        <section class="h-stage" data-case="F04" data-expect="hit">
+          <p class="h-cap"><b>F04</b> srcdoc の iframe(ルートの index.html と同じ形)</p>
+          <iframe id="f04" class="h-frame" title="F04" srcdoc="<!doctype html><link rel='stylesheet' href='/shared/harness.css'><body class='h-framebody'><div class='ad' style='position:fixed;inset:0'><a class='ad-body' href='#' data-ha><strong>srcdoc広告</strong></a><div style='position:fixed; top:0; right:0'><button data-hx class='close-btn' aria-label='閉じる'>×</button></div></div></body>"></iframe>
+        </section>
+
+        <section class="h-stage" data-frame="F05" data-expect="hit">
+          <p class="h-cap"><b>F05</b> 同じオリジンの別ページ(src="/top/same-origin.html")</p>
+          <iframe id="f05" class="h-frame" title="F05"></iframe>
+        </section>
+
+        <section class="h-stage" data-case="F06" data-expect="hit">
+          <p class="h-cap"><b>F06</b> about:blank の中の about:blank(2段)の×</p>
+          <iframe id="f06" class="h-frame" title="F06"></iframe>
+        </section>
+
+        <section class="h-stage" data-frame="F07" data-expect="limit">
+          <p class="h-cap"><b>F07</b> sandbox(allow-same-origin なし)の srcdoc。親から contentDocument が取れない</p>
+          <iframe id="f07" class="h-frame" title="F07" sandbox="allow-scripts"></iframe>
+        </section>
+
+        <section class="h-stage" data-frame="F08" data-expect="hit">
+          <p class="h-cap"><b>F08</b> クロスオリジン(:8001)の普通の×</p>
+          <iframe class="h-frame" data-xo="1" data-v="basic" data-id="F08" title="F08"></iframe>
+        </section>
+
+        <section class="h-stage" data-frame="F09" data-expect="hook">
+          <p class="h-cap"><b>F09</b> クロスオリジンの listenerだけの×(iOSでは子フレームのhookがほぼ効かない)</p>
+          <iframe class="h-frame" data-xo="1" data-v="listener" data-id="F09" title="F09"></iframe>
+        </section>
+
+        <section class="h-stage h-tall" data-frame="F10" data-expect="hit">
+          <p class="h-cap"><b>F10</b> 入れ子のクロスオリジン :8001 › :8002 › :8001(各段に×)</p>
+          <iframe class="h-frame" data-xo="1" data-v="nested" data-id="F10" data-depth="2" title="F10" style="height:270px"></iframe>
+        </section>
+
+        <section class="h-stage" data-frame="F11" data-expect="hit">
+          <p class="h-cap"><b>F11</b> クロスオリジンの中の about:blank に×(そのフレームの FrameAgent が直接たどる)</p>
+          <iframe class="h-frame" data-xo="1" data-v="blank" data-id="F11" title="F11"></iframe>
+        </section>
+
+        <section class="h-stage" data-frame="F12" data-expect="hit">
+          <p class="h-cap"><b>F12</b> border 10px + padding 16px の iframe(座標変換のテスト)</p>
+          <iframe class="h-frame" data-xo="1" data-v="basic" data-id="F12" title="F12" style="border:10px solid #8a8;padding:16px;width:260px;height:130px;box-sizing:content-box"></iframe>
+        </section>
+
+        <section class="h-stage" data-frame="F13" data-expect="limit">
+          <p class="h-cap"><b>F13</b> transform: scale(0.8) の iframe(初期実装では位置がずれる想定)</p>
+          <iframe class="h-frame" data-xo="1" data-v="basic" data-id="F13" title="F13" style="transform:scale(.8) rotate(-3deg)"></iframe>
+        </section>
+
+        <section class="h-stage" data-frame="F14" data-expect="hit">
+          <p class="h-cap"><b>F14</b> スクロールする箱(overflow:auto)の中の iframe。少しスクロール済み</p>
+          <div id="f14box" style="height:170px;overflow:auto;margin:6px;border:1px solid #ccc">
+            <div style="height:90px;background:repeating-linear-gradient(45deg,#f4f4f4 0 10px,#fff 10px 20px)">↓ 中でスクロールできます</div>
+            <iframe class="h-frame" data-xo="1" data-v="basic" data-id="F14" title="F14"></iframe>
+            <div style="height:90px"></div>
+          </div>
+        </section>
+
+        <section class="h-stage" data-frame="F15" data-expect="hit">
+          <p class="h-cap"><b>F15</b> クロスオリジンの &lt;i data-i-elm="close"&gt;(サイド枠の広告。過去に iframe のため検出失敗)</p>
+          <iframe class="h-frame" data-xo="1" data-v="iattr" data-id="F15" title="F15" style="width:200px"></iframe>
+        </section>
+
+        <section class="h-stage" data-frame="F16" data-expect="hit">
+          <p class="h-cap"><b>F16</b> クロスオリジンのインタースティシャル(5秒のカウントダウン後に×が出る)</p>
+          <iframe class="h-frame" data-xo="2" data-v="inter" data-id="F16" title="F16"></iframe>
+        </section>
+
+        <section class="h-stage" data-frame="F17" data-expect="miss">
+          <p class="h-cap"><b>F17</b> クロスオリジンのおとりだけ(AdChoices / Mute。何も光らないのが正解)</p>
+          <iframe class="h-frame" data-xo="1" data-v="decoy" data-id="F17" title="F17"></iframe>
+        </section>
+
+        <section class="h-stage" data-frame="F18" data-expect="hit">
+          <p class="h-cap"><b>F18</b> クロスオリジンの空ボタン + ::before 背景SVG</p>
+          <iframe class="h-frame" data-xo="2" data-v="pseudo" data-id="F18" title="F18"></iframe>
+        </section>
+
+        <section class="h-stage" data-frame="F19" data-expect="limit">
+          <p class="h-cap"><b>F19</b> 読み込み3秒後に追加されるクロスオリジン iframe(検索開始後に追加されたものは対象外)<button type="button" class="h-btn" id="f19btn">もう一度追加</button></p>
+          <div id="f19host"></div>
+        </section>
+
+        <section class="h-stage" data-case="F20" data-expect="hit">
+          <p class="h-cap"><b>F20</b> ×はトップ、広告の中身はクロスオリジン iframe(ワイプ広告によくある形)</p>
+          <div style="position:fixed;left:20px;bottom:10px;width:300px;height:180px">
+            <button data-hx type="button" id="f20btn" style="position:absolute;top:-22px;right:0;width:22px;height:22px;padding:0;border:0;background:#333;color:#fff">×</button>
+            <iframe class="h-frame" data-xo="1" data-v="creative" data-id="F20" title="F20" style="margin:0"></iframe>
+          </div>
+        </section>
+
+        <section class="h-stage" data-case="F21" data-expect="hit">
+          <p class="h-cap"><b>F21</b> border 10px + padding 16px の about:blank iframe に×(同じオリジン。ハイライトが×にぴったり重なるか)</p>
+          <iframe id="f21" class="h-frame" title="F21" style="border:10px solid #8a8;padding:16px;width:260px;height:130px;box-sizing:content-box"></iframe>
+        </section>
+
+        <section class="h-stage" data-case="F23" data-expect="limit">
+          <p class="h-cap"><b>F23</b> スクロール箱の中で、下にスクロールしないと見えない about:blank iframe(箱は画面内。iframe は箱に隠れている)</p>
+          <div id="f23box" style="height:170px;overflow:auto;margin:6px;border:1px solid #ccc">
+            <div style="height:260px;background:repeating-linear-gradient(45deg,#f4f4f4 0 10px,#fff 10px 20px)">↓ この先に iframe があります</div>
+            <iframe id="f23" class="h-frame" title="F23"></iframe>
+          </div>
+        </section>
+
+        <section class="h-stage" data-case="F24" data-expect="hit">
+          <p class="h-cap"><b>F24</b> about:blank iframe の右上の隅に、ヒントのない×(枠の箱なし。iframe の画面が「枠」になるか)</p>
+          <iframe id="f24" class="h-frame" title="F24"></iframe>
+        </section>
+      </div>
+
+      <!-- ================================================================ -->
+      <h2>X. 動的・エッジケース</h2>
+      <div class="h-grid">
+        <section class="h-stage" data-case="X01" data-expect="hit">
+          <p class="h-cap"><b>X01</b> 読み込み3秒後に出てくる広告<button type="button" class="h-btn" id="x01btn">3秒後に再表示</button></p>
+          <div id="x01ad" class="ad pos-float" hidden>
+            <a class="ad-body" href="#" data-ha><strong>遅れて出る広告</strong></a>
+            <button data-hx type="button" style="position:absolute;top:4px;right:4px">×</button>
+          </div>
+        </section>
+
+        <section class="h-stage" data-case="X02" data-expect="hit">
+          <p class="h-cap"><b>X02</b> 5秒カウントダウンの後で×が出る<button type="button" class="h-btn" id="x02btn">やり直す</button></p>
+          <div class="ad alt pos-float">
+            <a class="ad-body" href="#" data-ha><strong>カウントダウン広告</strong></a>
+            <span id="x02count" style="position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:50%;background:rgba(0,0,0,.5);text-align:center;line-height:22px;font-size:12px">5</span>
+            <button data-hx id="x02x" type="button" hidden style="position:absolute;top:4px;right:4px;width:22px;height:22px;padding:0">×</button>
+          </div>
+        </section>
+
+        <section class="h-stage" data-case="X03" data-expect="hit">
+          <p class="h-cap"><b>X03</b> 1.5秒ごとに四隅を移動する×(ハイライト後の位置ずれ・クリック直前の再確認)</p>
+          <div class="ad alt2 pos-float">
+            <a class="ad-body" href="#" data-ha><strong>逃げる×</strong></a>
+            <button data-hx id="x03x" type="button" style="position:absolute;top:4px;right:4px;width:20px;height:20px;padding:0">×</button>
+          </div>
+        </section>
+
+        <section class="h-stage" data-case="X04" data-expect="hit">
+          <p class="h-cap"><b>X04</b> 検索中に×が消える(「消えていた」と返せるか)<button type="button" class="h-btn" id="x04btn">2秒後に削除</button></p>
+          <div class="ad pos-float">
+            <a class="ad-body" href="#" data-ha><strong>消える×</strong></a>
+            <button data-hx id="x04x" type="button" style="position:absolute;top:4px;right:4px">×</button>
+          </div>
+        </section>
+
+        <section class="h-stage" data-case="X05" data-expect="limit">
+          <p class="h-cap"><b>X05</b> open な Shadow DOM の中の×</p>
+          <div id="x05host" class="pos-float" style="position:fixed"></div>
+        </section>
+
+        <section class="h-stage" data-case="X06" data-expect="limit">
+          <p class="h-cap"><b>X06</b> closed な Shadow DOM の中の×</p>
+          <div id="x06host" class="pos-float" style="position:fixed"></div>
+        </section>
+
+        <section class="h-stage" data-case="X07" data-expect="hit">
+          <p class="h-cap"><b>X07</b> 画面全体を覆うインタースティシャル(本物の fixed)<button type="button" class="h-btn" id="x07btn">表示する</button></p>
+</section>
+
+        <section class="h-stage" data-case="X08" data-expect="hit">
+          <p class="h-cap"><b>X08</b> 画面下のアンカー広告(本物の fixed。ページの一番下に常に出ています)</p>
+        </section>
+
+        <section class="h-stage" data-case="X09" data-expect="miss">
+          <p class="h-cap"><b>X09</b> visibility:hidden の×(見えないので検出しない)</p>
+          <div class="ad gray pos-float">
+            <a class="ad-body" href="#" data-ha><strong>広告</strong></a>
+            <button data-hx type="button" style="position:absolute;top:4px;right:4px;visibility:hidden">×</button>
+          </div>
+        </section>
+
+        <section class="h-stage" data-case="X10" data-expect="limit">
+          <p class="h-cap"><b>X10</b> opacity:0 の×が広告の上に重なっている(押すと広告に飛ぶ罠の裏返し)</p>
+          <div class="ad alt pos-float">
+            <a class="ad-body" href="#" data-ha><strong>広告</strong></a>
+            <button data-hx type="button" style="position:absolute;top:40px;left:40%;width:40px;height:40px;opacity:0">×</button>
+          </div>
+        </section>
+
+        <section class="h-stage" data-case="X11" data-expect="limit">
+          <p class="h-cap"><b>X11</b> 透明な広告リンクに覆われた×(elementFromPoint が×を返さない)</p>
+          <div class="ad alt2 pos-float">
+            <button data-hx type="button" style="position:absolute;top:4px;right:4px">×</button>
+            <a data-ha href="#" style="position:absolute;inset:0;z-index:5"></a>
+            <span class="ad-body"><strong>広告</strong><small>×の上に透明なリンク</small></span>
+          </div>
+        </section>
+
+        <section class="h-stage" data-case="X12" data-expect="hit">
+          <p class="h-cap"><b>X12</b> 8px の極小×</p>
+          <div class="ad pos-float">
+            <a class="ad-body" href="#" data-ha><strong>広告</strong><small>8px</small></a>
+            <span data-hx style="position:absolute;top:1px;right:1px;width:8px;height:8px;font-size:8px;line-height:8px;color:#fff;cursor:pointer">×</span>
+          </div>
+        </section>
+
+        <section class="h-stage" data-case="X13" data-expect="limit">
+          <p class="h-cap"><b>X13</b> スクロール箱の中で見えない位置にある×(ユーザーには見えない)</p>
+          <div class="ad gray" style="position:fixed;left:24px;right:24px;top:60px;height:130px;overflow:auto">
+            <a class="ad-body" href="#" data-ha style="height:auto"><strong>広告</strong><small>×は下にスクロールした先</small></a>
+            <div style="height:300px"></div>
+            <button data-hx type="button">×</button>
+          </div>
+        </section>
+      </div>
+
+      <!-- ================================================================ -->
+      <h2>ページの一番下</h2>
+      <p class="h-note">F22 は画面外にある iframe を試すため、ページの一番下に置いています。</p>
+      <div class="h-grid">
+        <section class="h-stage" data-case="F22" data-expect="miss">
+          <p class="h-cap"><b>F22</b> スクロールしないと見えない位置の about:blank iframe。ここが画面外のときに起動して光らなければ OK(画面内に入れてから起動したときは光るのが正しい)</p>
+          <iframe id="f22" class="h-frame" title="F22"></iframe>
+        </section>
+      </div>
+    </div>
+
+    <!-- X07 全画面インタースティシャル(舞台の transform に閉じ込められないよう body 直下に置く) -->
+    <div id="x07" data-case="X07">
+      <div class="ad">
+        <a class="ad-body" href="#" data-ha><strong>全画面広告</strong><small>10px の×</small></a>
+        <span data-hx style="position:absolute;top:3px;right:3px;width:10px;height:10px;font-size:10px;line-height:10px;color:#fff;cursor:pointer">✕</span>
+      </div>
+    </div>
+
+    <!-- X08 画面下のアンカー広告 -->
+    <div id="x08" class="ad alt" data-case="X08">
+      <a class="ad-body" href="#" data-ha><strong>アンカー広告</strong></a>
+      <span data-hx style="position:absolute;top:-20px;left:0;width:30px;height:20px;background:#4e4376;color:#fff;text-align:center;line-height:20px;border-radius:6px 6px 0 0;cursor:pointer">×</span>
+    </div>
+
+    <script>
+      (function () {
+        "use strict";
+        var H = window.Harness;
+        var $ = function (id) { return document.getElementById(id); };
+        var after = function (ms, fn) { return setTimeout(fn, ms); };
+
+        // 期待値のラベルを見出しに付ける
+        var EXP = { hit: "🎯 検出すべき", hook: "🪝 hookがあれば", miss: "🚫 検出しない", limit: "⚠️ 制約・要検討" };
+        document.querySelectorAll("[data-expect] > .h-cap").forEach(function (cap) {
+          var s = document.createElement("span");
+          s.className = "h-exp";
+          s.textContent = EXP[cap.parentElement.getAttribute("data-expect")];
+          var btn = cap.querySelector(".h-btn");
+          cap.insertBefore(s, btn);
+        });
+
+        // ---- B: listener / onclick の配線
+        $("b02x").addEventListener("click", function (e) { H.hit(this, e); });
+        $("b03x").onclick = function (e) { H.hit(this, e); };
+        $("b05x").addEventListener("click", function (e) { H.hit(this, e); });
+        $("b06x").addEventListener("pointerup", function (e) { H.hit(this, e); });
+        $("b07x").addEventListener("touchend", function (e) { H.hit(this, e); });
+
+        // ---- F01: about:blank + document.write
+        var XSVG = '<svg viewBox="0 0 20 20" width="20" height="20"><path d="M6 6l8 8M14 6l-8 8" stroke="#fff" stroke-width="2"/></svg>';
+        H.writeBlank($("f01"),
+          '<div class="ad" style="position:fixed;inset:0"><a class="ad-body" href="#" data-ha><strong>about:blank 広告</strong><small>document.write</small></a>' +
+          '<button data-hx type="button" style="position:absolute;top:4px;right:4px">×</button></div>');
+
+        // ---- F21: border + padding のある about:blank(同じオリジン。walkDocs → frameOffset の座標変換)
+        H.writeBlank($("f21"),
+          '<div class="ad alt" style="position:fixed;inset:0"><a class="ad-body" href="#" data-ha><strong>border + padding</strong><small>同じオリジン</small></a>' +
+          '<button data-hx type="button" style="position:absolute;top:4px;right:4px">×</button></div>');
+
+        // ---- F22: ページ最下部の about:blank(walkDocs の「画面外」判定)
+        H.writeBlank($("f22"),
+          '<div class="ad" style="position:fixed;inset:0"><a class="ad-body" href="#" data-ha><strong>ページ最下部の広告</strong></a>' +
+          '<button data-hx type="button" style="position:absolute;top:4px;right:4px">×</button></div>');
+
+        // ---- F23: スクロール箱に隠れた about:blank(箱のはみ出しで見えないだけで、ウィンドウの画面内にはある)
+        H.writeBlank($("f23"),
+          '<div class="ad gray" style="position:fixed;inset:0"><a class="ad-body" href="#" data-ha><strong>箱に隠れた広告</strong></a>' +
+          '<button data-hx type="button" style="position:absolute;top:4px;right:4px">×</button></div>');
+
+        // ---- F24: iframe の右上の隅に、class・id のヒントがない×。枠になる祖先の箱がないので、iframe の画面全体が「枠」になる
+        H.writeBlank($("f24"),
+          '<a class="ad-body" href="#" data-ha style="position:absolute;left:30px;right:30px;top:30px;bottom:30px;background:#ddd;color:#333"><strong>広告の中身</strong><small>×は iframe の右上の隅</small></a>' +
+          '<span data-hx style="position:absolute;top:2px;right:2px;width:16px;height:16px;font-size:14px;line-height:16px;text-align:center;cursor:pointer">×</span>');
+
+        // ---- F02: appendChild の直後に document.write(広告タグがよくやる流れ)
+        (function () {
+          var f = document.createElement("iframe");
+          f.className = "h-frame";
+          f.title = "F02";
+          document.querySelector('[data-case="F02"]').appendChild(f); // ← hook はここで子へ伝播する
+          var d = f.contentDocument;
+          d.open();
+          d.write(
+            "<!doctype html><link rel='stylesheet' href='/shared/harness.css'><body class='h-framebody'>" +
+            "<div class='ad alt' style='position:fixed;inset:0'><a class='ad-body' href='#' data-ha><strong>appendChild → write</strong><small>listener only</small></a>" +
+            "<div id='x' style='position:absolute;top:4px;right:4px;width:20px;height:20px;background:rgba(0,0,0,.5)'>" + XSVG + "</div></div>" +
+            "<script>document.getElementById('x').addEventListener('click', function (e) { parent.Harness.hit(this, e); });<\/script>"
+          );
+          d.close();
+          H.wireDoc(d);
+        })();
+
+        // ---- F03: innerHTML で挿入(Node.prototype の挿入メソッドを通らないので hook が伝播しない)
+        (function () {
+          $("f03host").innerHTML = '<iframe class="h-frame" title="F03"></iframe>';
+          var f = $("f03host").firstChild;
+          var d = f.contentDocument;
+          d.open();
+          d.write(
+            "<!doctype html><link rel='stylesheet' href='/shared/harness.css'><body class='h-framebody'>" +
+            "<div class='ad alt2' style='position:fixed;inset:0'><a class='ad-body' href='#' data-ha><strong>innerHTML → write</strong><small>listener only</small></a>" +
+            "<div id='x' style='position:absolute;top:4px;right:4px;width:20px;height:20px;background:rgba(0,0,0,.5)'>" + XSVG + "</div></div>" +
+            "<script>document.getElementById('x').addEventListener('click', function (e) { parent.Harness.hit(this, e); });<\/script>"
+          );
+          d.close();
+          H.wireDoc(d);
+        })();
+
+        // ---- F04: srcdoc は読み込み後に配線
+        var f04 = $("f04");
+        f04.addEventListener("load", function () { H.wireDoc(f04.contentDocument); });
+        if (f04.contentDocument && f04.contentDocument.readyState === "complete" && f04.contentDocument.body &&
+            f04.contentDocument.body.childElementCount) H.wireDoc(f04.contentDocument);
+
+        // ---- F05: 同じオリジンの別ページ
+        $("f05").src = H.frameUrl(0, "/top/same-origin.html", { id: "F05" });
+
+        // ---- F06: about:blank の中の about:blank
+        (function () {
+          var outer = H.writeBlank($("f06"),
+            '<div class="ad gray" style="position:fixed;inset:0;padding:6px"><a class="ad-body" href="#" data-ha style="height:auto;padding:2px"><strong>外側の about:blank</strong></a>' +
+            '<iframe id="inner" style="border:0;width:240px;height:110px;display:block;margin:4px auto"></iframe></div>');
+          var inner = outer.getElementById("inner");
+          H.writeBlank(inner,
+            '<div class="ad" style="position:fixed;inset:0"><a class="ad-body" href="#" data-ha><strong>内側の about:blank</strong></a>' +
+            '<button data-hx type="button" style="position:absolute;top:4px;right:4px">×</button></div>');
+        })();
+
+        // ---- F07: sandbox(opaque origin)の srcdoc。中から直接トップへ報告する
+        $("f07").srcdoc =
+          "<!doctype html><link rel='stylesheet' href='" + location.origin + "/shared/harness.css'>" +
+          "<script src='" + location.origin + "/shared/harness.js'><\/script>" +
+          "<body class='h-framebody'><div data-case='F07' class='ad alt' style='position:fixed;inset:0'>" +
+          "<a class='ad-body' href='#' data-ha><strong>sandbox 広告</strong><small>opaque origin</small></a>" +
+          "<button data-hx type='button' style='position:absolute;top:4px;right:4px'>×</button></div>" +
+          "<script>Harness.register([{ id: 'F07', expect: 'limit', title: 'sandbox(allow-same-origin なし)の srcdoc の×' }], 'sandbox(null)');<\/script>";
+
+        // ---- F08〜: クロスオリジン
+        function setCrossSrc(f) {
+          var p = { v: f.getAttribute("data-v"), id: f.getAttribute("data-id") };
+          if (f.hasAttribute("data-depth")) p.depth = f.getAttribute("data-depth");
+          f.src = H.frameUrl(Number(f.getAttribute("data-xo")), "/ad/ad.html", p);
+        }
+        document.querySelectorAll("iframe[data-xo]").forEach(setCrossSrc);
+        $("f14box").scrollTop = 60;
+
+        // ---- F19: 後から追加される iframe
+        function addF19() {
+          $("f19host").textContent = "";
+          after(3000, function () {
+            var f = document.createElement("iframe");
+            f.className = "h-frame";
+            f.title = "F19";
+            f.setAttribute("data-xo", "2");
+            f.setAttribute("data-v", "basic");
+            f.setAttribute("data-id", "F19");
+            setCrossSrc(f);
+            $("f19host").appendChild(f);
+          });
+        }
+        addF19();
+        $("f19btn").addEventListener("click", addF19);
+
+        // ---- X01: 遅れて出る広告
+        function showX01() {
+          $("x01ad").hidden = true;
+          H.reset(document.querySelector('[data-case="X01"]'));
+          after(3000, function () { $("x01ad").hidden = false; });
+        }
+        showX01();
+        $("x01btn").addEventListener("click", showX01);
+
+        // ---- X02: カウントダウン
+        var x02timer;
+        function startX02() {
+          clearInterval(x02timer);
+          H.reset(document.querySelector('[data-case="X02"]'));
+          var n = 5;
+          $("x02x").hidden = true;
+          $("x02count").hidden = false;
+          $("x02count").textContent = n;
+          x02timer = setInterval(function () {
+            n--;
+            $("x02count").textContent = n;
+            if (n <= 0) {
+              clearInterval(x02timer);
+              $("x02count").hidden = true;
+              $("x02x").hidden = false;
+            }
+          }, 1000);
+        }
+        startX02();
+        $("x02btn").addEventListener("click", startX02);
+
+        // ---- X03: 逃げる×
+        var corners = [["4px", "4px", "", ""], ["4px", "", "", "4px"], ["", "", "4px", "4px"], ["", "4px", "4px", ""]];
+        var ci = 0;
+        setInterval(function () {
+          ci = (ci + 1) % corners.length;
+          var s = $("x03x").style, c = corners[ci];
+          s.top = c[0]; s.right = c[1]; s.bottom = c[2]; s.left = c[3];
+        }, 1500);
+
+        // ---- X04: 検索中に消える×
+        $("x04btn").addEventListener("click", function () {
+          after(2000, function () {
+            var x = $("x04x");
+            if (!x) return;
+            x.remove();
+            H.report("X04", "gone");
+          });
+        });
+
+        // ---- X05 / X06: Shadow DOM
+        function makeShadow(host, mode, label) {
+          var root = host.attachShadow({ mode: mode });
+          root.innerHTML =
+            "<style>.ad{color:#fff;background:linear-gradient(135deg,#2b5876,#4e4376);height:130px;position:relative;font-family:sans-serif}" +
+            ".b{display:block;padding:14px;color:inherit;text-decoration:none}</style>" +
+            "<div class='ad'><a class='b' href='#'><strong>" + label + "</strong></a>" +
+            "<button type='button' class='x' style='position:absolute;top:4px;right:4px'>×</button></div>";
+          // ShadowRoot に委譲(要素には listener を付けない)
+          root.addEventListener("click", function (e) {
+            if (e.target.closest(".x")) H.hit(host, e);
+            else if (e.target.closest("a")) { e.preventDefault(); H.adBody(host, e); }
+          });
+        }
+        makeShadow($("x05host"), "open", "open shadow");
+        makeShadow($("x06host"), "closed", "closed shadow");
+
+        // ---- X07: 全画面インタースティシャル
+        $("x07btn").addEventListener("click", function () {
+          H.reset($("x07"));
+          $("x07").classList.add("on");
+        });
+        // ×が押されたら閉じる(委譲で記録された後に実行される)
+        document.addEventListener("click", function (e) {
+          if (e.target.closest && e.target.closest("#x07 [data-hx]")) $("x07").classList.remove("on");
+        });
+
+        // ---- 登録とパネル
+        H.scan(document);
+        H.mountPanel($("h-panel"), [
+          ["全画面広告を表示(X07)", function () { $("x07btn").click(); }],
+        ]);
+      })();
+    </script>
+  </body>
+</html>

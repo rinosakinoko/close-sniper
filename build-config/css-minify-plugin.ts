@@ -1,7 +1,7 @@
-import { transform as esTransform } from "esbuild";
+import { transform as esTransform, type Plugin } from "esbuild";
 import fs from "node:fs/promises";
 
-export const inlineMinifyCssPlugin = {
+export const inlineMinifyCssPlugin: Plugin = {
   name: "inline-minify-css",
   setup(build) {
     build.onLoad({ filter: /\.css$/ }, async (args) => {
