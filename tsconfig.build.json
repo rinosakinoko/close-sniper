@@ -1,8 +1,12 @@
 {
   "compilerOptions": {
     // File Layout
+    "composite": true,
+    // 👆️ある tsconfig ファイルを別の tsconfig ファイルから「サブプロジェクトとして参照（references）できるようにする」ための設定オプション
     "rootDir": "./build",
-    "noEmit": true,
+    // "noEmit": true,
+    "emitDeclarationOnly": true,
+    //sconfig.build.json で "composite": true を使う場合は、他の tsconfig から参照するための型情報（.d.ts）とビルド情報（.tsbuildinfo）が必要なため、noEmit: true ではなく emitDeclarationOnly: true
 
     // Environment Settings
     "module": "nodenext",
@@ -30,5 +34,5 @@
     "noPropertyAccessFromIndexSignature": true,
     "skipLibCheck": true
   },
-  "include": ["build"]
+  "include": ["./build"]
 }

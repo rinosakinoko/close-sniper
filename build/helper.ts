@@ -67,7 +67,7 @@ export async function buildBookmarklet(
     legalComments: "none",
   });
 
-  const code = result.outputFiles[0].text.replace(/"use strict";/g, "");
+  const code = result.outputFiles[0]!.text.replace(/"use strict";/g, "");
   const bml = encodeBookmarklet(code.trim());
 
   fs.writeFileSync(outputFile, bml);
