@@ -22,7 +22,8 @@ export function* walkDocs(
   for (const frame of root.querySelectorAll("iframe")) {
     // 表示されていないiframeの除外処理 ここから
     const r = frame.getBoundingClientRect();
-    const view = root.defaultView!;
+    const view = root.defaultView;
+    if (!view) continue; // そもそも描写されていない
     if (r.width <= 0 || r.height <= 0) continue; // サイズ0
     if (r.bottom < 0 || r.top > view.innerHeight) continue; // 画面外
     if (r.right < 0 || r.left > view.innerWidth) continue;
@@ -55,6 +56,7 @@ export function frameOffset(frames: HTMLIFrameElement[]): {
   let y = 0;
   for (const f of frames) {
     const r = f.getBoundingClientRect();
+    // todo: defaultViewを現状!で無理やり取ってるけどまずいかもしれない。確認して。
     const cs = f.ownerDocument.defaultView!.getComputedStyle(f);
     // getBoundingClientRect は border の外側の座標なので、border の幅(clientLeft)と padding を足して、中身の表示領域の左上を求める
     x += r.left + f.clientLeft + parseFloat(cs.paddingLeft);
