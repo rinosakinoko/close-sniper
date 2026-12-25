@@ -1,5 +1,5 @@
 /* 扇の中心（大きさ0の点）。left/top は JS の setCenter で入れる */
-.menu {
+.action-menu {
   position: fixed;
   width: 0;
   height: 0;
@@ -58,13 +58,13 @@
 }
 
 /* 開いているとき：角度の方向へ --fan-radius だけ飛び出す */
-.menu.open .action-btn:not(.action-btn-fire) {
+.action-menu.open .action-btn:not(.action-btn-fire) {
   transform: rotate(var(--action-btn-angle)) translateX(var(--fan-radius))
     scale(1);
   opacity: 1;
   pointer-events: auto;
 }
-.menu.open .action-btn.action-btn-fire {
+.action-menu.open .action-btn.action-btn-fire {
   transform: rotate(var(--action-btn-angle))
     translateX(
       calc(
@@ -88,10 +88,10 @@
 }
 
 /* 順番に飛び出す */
-.menu.open .action-btn:nth-child(2) {
+.action-menu.open .action-btn:nth-child(2) {
   transition-delay: 0.03s;
 }
-.menu.open .action-btn:nth-child(3) {
+.action-menu.open .action-btn:nth-child(3) {
   transition-delay: 0.06s;
 }
 

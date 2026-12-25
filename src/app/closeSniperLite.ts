@@ -3,8 +3,8 @@ import { fire } from "./../core/index.js";
 import {
   createUiHost,
   popToast,
-  createControler,
-  type Controler,
+  createMenu,
+  type Menu,
   KeyboardManager,
 } from "./../ui/index.js";
 
@@ -19,7 +19,7 @@ export type CloseSniperLiteOptions = {
 };
 export class CloseSniperLite {
   private readonly uiHost;
-  private readonly ctrl: Controler;
+  private readonly menu: Menu;
   private readonly rm: ReticleManager; // rmの処理はすべてccmのハンドラ内で行うようにする
   private readonly ccm: CloseCandidatesManager;
   private readonly km: KeyboardManager;
@@ -65,8 +65,8 @@ export class CloseSniperLite {
     });
     this.km = new KeyboardManager({
       isActivateKey: (e) => e.altKey && e.shiftKey && e.code === "KeyX", // Alt+Shift+X
-      onActivateKey: () => this.ctrl.tryOpen(),
-      onDeactivateKey: () => this.ctrl.close(),
+      onActivateKey: () => this.menu.tryOpen(),
+      onDeactivateKey: () => this.menu.close(),
       keyMap: {
         ArrowRight: () => this.nextCandidate(),
         ArrowUp: () => this.prevCandidate(),
@@ -82,7 +82,7 @@ export class CloseSniperLite {
       },
     });
 
-    this.ctrl = createControler({
+    this.menu = createMenu({
       root: this.uiHost.root,
       beforeOpen: () => this.searchCandidates(),
       onOpen: () => {
@@ -115,7 +115,7 @@ export class CloseSniperLite {
 
   start() {
     if (this.mode === "quick") {
-      return void this.ctrl.tryOpen();
+      return void this.menu.tryOpen();
     }
     this.litePopToast("悪質な広告に対して強烈な不満と断固たる反対を表明");
   }
@@ -194,14 +194,14 @@ export class CloseSniperLite {
 
     const msg = "すべての候補に痛撃を与えました";
     this.quickFinish(msg);
-    this.ctrl.close();
+    this.menu.close();
     this.litePopToast(msg);
   }
 
   private quickFinish(msg?: string) {
     if (this.mode !== "quick" || this.finished) return;
     this.finished = true;
-    this.ctrl.setVisible(false);
+    this.menu.setVisible(false);
     this.km.deactivate();
     const msgMs = msg ? 3000 : 0;
     if (msg) popToast({ root: this.uiHost.root, msg, durationMs: msgMs });
@@ -216,7 +216,7 @@ export class CloseSniperLite {
   destroy() {
     if (this.destroyed) return;
     this.destroyed = true;
-    this.ctrl.destroy();
+    this.menu.destroy();
     this.rm.clear();
     this.ccm.clearCandidates();
     this.km.destroy();

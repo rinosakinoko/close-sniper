@@ -1,15 +1,9 @@
-import { createControler } from "./controler/index.js";
+import { createMenu } from "./menu/index.js";
 import { createUiHost } from "./host.js";
 import { createReticle } from "./reticle.js";
 import { popToast } from "./toast.js";
-import type { Controler } from "./controler/index.js";
+import type { Menu } from "./menu/index.js";
 import { KeyboardManager } from "./keyboardManager.js";
-export {
-  createUiHost,
-  createReticle,
-  popToast,
-  createControler,
-  KeyboardManager,
-};
+export { createUiHost, createReticle, popToast, createMenu, KeyboardManager };
 
-export type { Controler };
+export type { Menu };

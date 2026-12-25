@@ -1,7 +1,10 @@
-import { createCtrlIcon, type CtrlIcon } from "./icon.js";
-import { createMenu, type ActionDef, type Menu } from "./menu.js";
+import {
+  createMenuIcon as createMenuIcon,
+  type MenuIcon as MenuIcon,
+} from "./icon.js";
+import { createActionMenu, type ActionDef, type ActionMenu } from "./action.js";
 
-export type ControlerOptions = {
+export type MenuOptions = {
   root: ShadowRoot;
   actions: ActionDef[];
 
@@ -13,10 +16,10 @@ export type ControlerOptions = {
 };
 
 /**
- * コントローラーのインターフェース
+ * menuのインターフェース
  * tryOpen(): メニューのオープンを試みる。beforeOpenがfalseの場合、すでに開いている場合は何もしない。
  */
-export type Controler = {
+export type Menu = {
   tryOpen(): Promise<void>;
   close(): void;
   isOpen(): boolean;
@@ -24,8 +27,8 @@ export type Controler = {
   destroy(): void;
 };
 
-export function createControler(opts: ControlerOptions): Controler {
-  const menu = createMenu({
+export function createMenu(opts: MenuOptions): Menu {
+  const menu = createActionMenu({
     root: opts.root,
     actions: opts.actions,
   });
@@ -51,7 +54,7 @@ export function createControler(opts: ControlerOptions): Controler {
     opts.onClose?.();
   };
 
-  const icon = createCtrlIcon({
+  const icon = createMenuIcon({
     root: opts.root,
     // void は 関数の返り値を無視して強制的にundefinedにする演算子
     onTap: () => (menu.isOpen() ? closeMenu() : void openMenu()),
@@ -79,16 +82,16 @@ export function createControler(opts: ControlerOptions): Controler {
   };
 }
 
-function syncMenu(icon: CtrlIcon, menu: Menu) {
+function syncMenu(icon: MenuIcon, menu: ActionMenu) {
   const r = icon.getCenter();
   const iconX = r.x;
   const iconY = r.y;
   menu.setCenter(iconX, iconY);
-  menu.updateMenuDirection(
+  menu.updateActionMenuDirection(
     (Math.atan2(innerHeight / 2 - iconY, innerWidth / 2 - iconX) * 180) /
       Math.PI,
   );
-  menu.updateMenuSpreadType(
+  menu.updateActionMenuSpreadType(
     iconY < 120 || iconY > innerHeight - 120 ? "corner" : "side",
   );
 }

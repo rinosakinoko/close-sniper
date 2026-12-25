@@ -1,5 +1,5 @@
 import { RETICLE_ICON } from "./../common.js";
-import { CTRL_ICON_SIZE, CTRL_MARGIN } from "./config.js";
+import { MENU_ICON_SIZE, MENU_MARGIN } from "./config.js";
 import iconCss from "./icon.css";
 
 /** 画面内での位置を 0〜1 の割合で表す（画面の向きが変わっても位置を保てる）
@@ -7,7 +7,7 @@ import iconCss from "./icon.css";
  */
 export type Ratio = { x: number; y: number };
 
-export type CtrlIconOptions = {
+export type MenuIconOptions = {
   root: ShadowRoot;
   initial?: Ratio; // 保存しておいた位置（なければ右下寄り）
   onTap: () => void; // タップされたとき
@@ -15,7 +15,7 @@ export type CtrlIconOptions = {
   onMoveEnd?: (pos: Ratio) => void; // ドラッグが終わったとき（位置の保存に使う）
 };
 
-export type CtrlIcon = {
+export type MenuIcon = {
   // アニメーションにかかわらず、ボタンの中心座標を返す
   getCenter: () => { x: number; y: number };
   setVisible(visible: boolean): void;
@@ -26,7 +26,7 @@ const DRAG_THRESHOLD = 6; // これ以上動いたら「タップ」ではなく
 
 // ClassNameSのつもり
 const CNS = {
-  button: "ctrl-icon",
+  button: "menu-icon",
   dragging: "dragging",
   snapping: "snapping",
 } as const;
@@ -34,7 +34,7 @@ const CNS = {
 const clamp = (v: number, min: number, max: number) =>
   Math.min(Math.max(v, min), max);
 
-export function createCtrlIcon(opts: CtrlIconOptions): CtrlIcon {
+export function createMenuIcon(opts: MenuIconOptions): MenuIcon {
   const style = document.createElement("style");
   {
     style.textContent = iconCss;
@@ -44,7 +44,7 @@ export function createCtrlIcon(opts: CtrlIconOptions): CtrlIcon {
   {
     btn.type = "button";
     btn.className = CNS.button;
-    btn.style.setProperty("--ctrl-icon-size", `${CTRL_ICON_SIZE}px`);
+    btn.style.setProperty("--menu-icon-size", `${MENU_ICON_SIZE}px`);
     btn.tabIndex = -1; // Tabでは止まらないようにする
     btn.addEventListener("mousedown", (e) => e.preventDefault()); // クリック時にフォーカスが当たらないようにする
     btn.setAttribute("aria-keyshortcuts", "Alt+Shift+X"); // todo: ショートカットを差し替えた場合にこれも変わるように実装してね
@@ -100,8 +100,8 @@ function initPosition(
   let ratio: Ratio = initRatio ?? { x: 1, y: 0.75 };
 
   const range = () => ({
-    maxX: window.innerWidth - CTRL_ICON_SIZE - CTRL_MARGIN,
-    maxY: window.innerHeight - CTRL_ICON_SIZE - CTRL_MARGIN,
+    maxX: window.innerWidth - MENU_ICON_SIZE - MENU_MARGIN,
+    maxY: window.innerHeight - MENU_ICON_SIZE - MENU_MARGIN,
   });
 
   let target = { left: 0, top: 0 };
@@ -111,23 +111,23 @@ function initPosition(
   const setPx = (left: number, top: number) => {
     const { maxX, maxY } = range();
     target = {
-      left: clamp(left, CTRL_MARGIN, maxX),
-      top: clamp(top, CTRL_MARGIN, maxY),
+      left: clamp(left, MENU_MARGIN, maxX),
+      top: clamp(top, MENU_MARGIN, maxY),
     };
     btn.style.left = `${target.left}px`;
     btn.style.top = `${target.top}px`;
   };
   const getCenter = () => ({
-    x: target.left + CTRL_ICON_SIZE / 2,
-    y: target.top + CTRL_ICON_SIZE / 2,
+    x: target.left + MENU_ICON_SIZE / 2,
+    y: target.top + MENU_ICON_SIZE / 2,
   });
 
   /** 割合からpxを算出して位置を変更 */
   const placeFromRatio = () => {
     const { maxX, maxY } = range();
     setPx(
-      CTRL_MARGIN + ratio.x * (maxX - CTRL_MARGIN),
-      CTRL_MARGIN + ratio.y * (maxY - CTRL_MARGIN),
+      MENU_MARGIN + ratio.x * (maxX - MENU_MARGIN),
+      MENU_MARGIN + ratio.y * (maxY - MENU_MARGIN),
     );
   };
 
@@ -136,8 +136,8 @@ function initPosition(
     const { maxX, maxY } = range();
     const r = btn.getBoundingClientRect();
     return {
-      x: maxX > CTRL_MARGIN ? (r.left - CTRL_MARGIN) / (maxX - CTRL_MARGIN) : 0,
-      y: maxY > CTRL_MARGIN ? (r.top - CTRL_MARGIN) / (maxY - CTRL_MARGIN) : 0,
+      x: maxX > MENU_MARGIN ? (r.left - MENU_MARGIN) / (maxX - MENU_MARGIN) : 0,
+      y: maxY > MENU_MARGIN ? (r.top - MENU_MARGIN) / (maxY - MENU_MARGIN) : 0,
     };
   };
 
@@ -211,9 +211,9 @@ function setDndBehavior(
       // 近い方の左右の端に吸い付かせる
       const { maxX } = position.range();
       const r = btn.getBoundingClientRect();
-      const toLeft = r.left + CTRL_ICON_SIZE / 2 < window.innerWidth / 2;
+      const toLeft = r.left + MENU_ICON_SIZE / 2 < window.innerWidth / 2;
       btn.classList.add(CNS.snapping);
-      position.setPx(toLeft ? CTRL_MARGIN : maxX, r.top);
+      position.setPx(toLeft ? MENU_MARGIN : maxX, r.top);
       setTimeout(() => btn.classList.remove(CNS.snapping), 200);
       position.ratio = { ...position.ratioFromPx(), x: toLeft ? 0 : 1 };
     }

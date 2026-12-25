@@ -1,4 +1,3 @@
-"use strict";
 (() => {
   // src/core/findCloseCandidates/frames.ts
   function* walkDocs(root = document, frames = [], maxDepth = 10) {
@@ -23,8 +22,10 @@
     let x = 0;
     let y = 0;
     for (const f of frames) {
+      const view = f.ownerDocument.defaultView;
+      if (!view || !f.isConnected) return null;
       const r = f.getBoundingClientRect();
-      const cs = f.ownerDocument.defaultView.getComputedStyle(f);
+      const cs = view.getComputedStyle(f);
       x += r.left + f.clientLeft + parseFloat(cs.paddingLeft);
       y += r.top + f.clientTop + parseFloat(cs.paddingTop);
     }
@@ -459,22 +460,22 @@
   // src/ui/common.ts
   var RETICLE_ICON = `<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="9" /><circle cx="16" cy="16" r="4" /><line x1="16" y1="2" x2="16" y2="12" stroke-linecap="round"/><line x1="16" y1="20" x2="16" y2="30" stroke-linecap="round"/><line x1="2" y1="16" x2="12" y2="16" stroke-linecap="round"/><line x1="20" y1="16" x2="30" y2="16" stroke-linecap="round"/></svg>`;
 
-  // src/ui/controler/config.ts
-  var CTRL_ICON_SIZE = 48;
-  var CTRL_MARGIN = 8;
+  // src/ui/menu/config.ts
+  var MENU_ICON_SIZE = 48;
+  var MENU_MARGIN = 8;
 
-  // src/ui/controler/icon.css
-  var icon_default = ".ctrl-icon{--main-color: #ff3f35;--sub-color: #000;--ctrl-icon-size: 48px;width:var(--ctrl-icon-size);height:var(--ctrl-icon-size);box-sizing:border-box;position:fixed;padding:2px;border:2px solid var(--main-color);border-radius:50%;background:var(--sub-color);color:var(--main-color);display:grid;place-items:center;pointer-events:auto;opacity:.7;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;box-shadow:0 2px 8px #0000004d;transition:opacity .15s,transform .15s cubic-bezier(.3,1.4,.5,1)}.ctrl-icon:hover,.ctrl-icon:focus-visible,.ctrl-icon.dragging{opacity:1;transform:scale(1.1)}.ctrl-icon:active{transform:scale(1)}.ctrl-icon.dragging{transform:scale(1);cursor:grabbing}.ctrl-icon.snapping{transition:left .2s ease-out,top .2s ease-out,opacity .15s}.ctrl-icon[hidden]{display:none}.ctrl-icon svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:2}\n";
+  // src/ui/menu/icon.css
+  var icon_default = ".menu-icon{--main-color: #ff3f35;--sub-color: #000;--menu-icon-size: 48px;width:var(--menu-icon-size);height:var(--menu-icon-size);box-sizing:border-box;position:fixed;padding:2px;border:2px solid var(--main-color);border-radius:50%;background:var(--sub-color);color:var(--main-color);display:grid;place-items:center;pointer-events:auto;opacity:.7;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;box-shadow:0 2px 8px #0000004d;transition:opacity .15s,transform .15s cubic-bezier(.3,1.4,.5,1)}.menu-icon:hover,.menu-icon:focus-visible,.menu-icon.dragging{opacity:1;transform:scale(1.1)}.menu-icon:active{transform:scale(1)}.menu-icon.dragging{transform:scale(1);cursor:grabbing}.menu-icon.snapping{transition:left .2s ease-out,top .2s ease-out,opacity .15s}.menu-icon[hidden]{display:none}.menu-icon svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:2}\n";
 
-  // src/ui/controler/icon.ts
+  // src/ui/menu/icon.ts
   var DRAG_THRESHOLD = 6;
   var CNS = {
-    button: "ctrl-icon",
+    button: "menu-icon",
     dragging: "dragging",
     snapping: "snapping"
   };
   var clamp = (v, min, max) => Math.min(Math.max(v, min), max);
-  function createCtrlIcon(opts) {
+  function createMenuIcon(opts) {
     const style = document.createElement("style");
     {
       style.textContent = icon_default;
@@ -483,7 +484,7 @@
     {
       btn.type = "button";
       btn.className = CNS.button;
-      btn.style.setProperty("--ctrl-icon-size", `${CTRL_ICON_SIZE}px`);
+      btn.style.setProperty("--menu-icon-size", `${MENU_ICON_SIZE}px`);
       btn.tabIndex = -1;
       btn.addEventListener("mousedown", (e) => e.preventDefault());
       btn.setAttribute("aria-keyshortcuts", "Alt+Shift+X");
@@ -520,36 +521,36 @@
   function initPosition(btn, initRatio) {
     let ratio = initRatio ?? { x: 1, y: 0.75 };
     const range = () => ({
-      maxX: window.innerWidth - CTRL_ICON_SIZE - CTRL_MARGIN,
-      maxY: window.innerHeight - CTRL_ICON_SIZE - CTRL_MARGIN
+      maxX: window.innerWidth - MENU_ICON_SIZE - MENU_MARGIN,
+      maxY: window.innerHeight - MENU_ICON_SIZE - MENU_MARGIN
     });
     let target = { left: 0, top: 0 };
     const setPx = (left, top) => {
       const { maxX, maxY } = range();
       target = {
-        left: clamp(left, CTRL_MARGIN, maxX),
-        top: clamp(top, CTRL_MARGIN, maxY)
+        left: clamp(left, MENU_MARGIN, maxX),
+        top: clamp(top, MENU_MARGIN, maxY)
       };
       btn.style.left = `${target.left}px`;
       btn.style.top = `${target.top}px`;
     };
     const getCenter = () => ({
-      x: target.left + CTRL_ICON_SIZE / 2,
-      y: target.top + CTRL_ICON_SIZE / 2
+      x: target.left + MENU_ICON_SIZE / 2,
+      y: target.top + MENU_ICON_SIZE / 2
     });
     const placeFromRatio = () => {
       const { maxX, maxY } = range();
       setPx(
-        CTRL_MARGIN + ratio.x * (maxX - CTRL_MARGIN),
-        CTRL_MARGIN + ratio.y * (maxY - CTRL_MARGIN)
+        MENU_MARGIN + ratio.x * (maxX - MENU_MARGIN),
+        MENU_MARGIN + ratio.y * (maxY - MENU_MARGIN)
       );
     };
     const ratioFromPx = () => {
       const { maxX, maxY } = range();
       const r = btn.getBoundingClientRect();
       return {
-        x: maxX > CTRL_MARGIN ? (r.left - CTRL_MARGIN) / (maxX - CTRL_MARGIN) : 0,
-        y: maxY > CTRL_MARGIN ? (r.top - CTRL_MARGIN) / (maxY - CTRL_MARGIN) : 0
+        x: maxX > MENU_MARGIN ? (r.left - MENU_MARGIN) / (maxX - MENU_MARGIN) : 0,
+        y: maxY > MENU_MARGIN ? (r.top - MENU_MARGIN) / (maxY - MENU_MARGIN) : 0
       };
     };
     placeFromRatio();
@@ -595,9 +596,9 @@
       {
         const { maxX } = position.range();
         const r = btn.getBoundingClientRect();
-        const toLeft = r.left + CTRL_ICON_SIZE / 2 < window.innerWidth / 2;
+        const toLeft = r.left + MENU_ICON_SIZE / 2 < window.innerWidth / 2;
         btn.classList.add(CNS.snapping);
-        position.setPx(toLeft ? CTRL_MARGIN : maxX, r.top);
+        position.setPx(toLeft ? MENU_MARGIN : maxX, r.top);
         setTimeout(() => btn.classList.remove(CNS.snapping), 200);
         position.ratio = { ...position.ratioFromPx(), x: toLeft ? 0 : 1 };
       }
@@ -630,34 +631,34 @@
     };
   }
 
-  // src/ui/controler/menu.css
-  var menu_default = ".menu{position:fixed;width:0;height:0;pointer-events:none}.action-btn{--action-btn-size: 60px;position:absolute;margin:calc(-.5 * var(--action-btn-size)) 0 0 calc(-.5 * var(--action-btn-size));left:0;top:0;width:var(--action-btn-size);height:var(--action-btn-size);padding:1px;box-sizing:border-box;border-radius:50%;border:2px solid gray;background:#000;color:#fff;font-family:Arial Black,sans-serif;font-weight:700;font-size:calc(var(--action-btn-size) * .3);cursor:pointer;-webkit-tap-highlight-color:transparent;transform:rotate(var(--action-btn-angle)) translate(0) scale(.3);opacity:0;pointer-events:none;transition:transform .25s cubic-bezier(.3,1.4,.5,1),opacity .2s,scale .2s cubic-bezier(.3,1.4,.5,1)}.action-btn.action-btn-fire{background-color:#000;color:#ff3f35;border:2px solid #ff3f35;font-size:calc(var(--action-btn-size) * .45);--fire-btn-size: calc(var(--action-btn-size) * 1.6);width:var(--fire-btn-size);height:var(--fire-btn-size);margin:calc(-.5 * var(--fire-btn-size)) 0 0 calc(-.5 * var(--fire-btn-size))}.action-btn:hover,.action-btn:focus-visible{scale:1.2}.action-btn:active{scale:1}.menu.open .action-btn:not(.action-btn-fire){transform:rotate(var(--action-btn-angle)) translate(var(--fan-radius)) scale(1);opacity:1;pointer-events:auto}.menu.open .action-btn.action-btn-fire{transform:rotate(var(--action-btn-angle)) translate(calc(var(--fan-radius) + (var(--fire-btn-size) - var(--action-btn-size)) / 2)) scale(1);opacity:1;pointer-events:auto}.action-btn-inner{display:grid;place-items:center;width:100%;height:100%;transform:rotate(calc(-1 * var(--action-btn-angle)))}.menu.open .action-btn:nth-child(2){transition-delay:.03s}.menu.open .action-btn:nth-child(3){transition-delay:.06s}@media(prefers-reduced-motion:reduce){.action-btn{transition:opacity .15s}}\n";
+  // src/ui/menu/action.css
+  var action_default = ".action-menu{position:fixed;width:0;height:0;pointer-events:none}.action-btn{--action-btn-size: 60px;position:absolute;margin:calc(-.5 * var(--action-btn-size)) 0 0 calc(-.5 * var(--action-btn-size));left:0;top:0;width:var(--action-btn-size);height:var(--action-btn-size);padding:1px;box-sizing:border-box;border-radius:50%;border:2px solid gray;background:#000;color:#fff;font-family:Arial Black,sans-serif;font-weight:700;font-size:calc(var(--action-btn-size) * .3);cursor:pointer;-webkit-tap-highlight-color:transparent;transform:rotate(var(--action-btn-angle)) translate(0) scale(.3);opacity:0;pointer-events:none;transition:transform .25s cubic-bezier(.3,1.4,.5,1),opacity .2s,scale .2s cubic-bezier(.3,1.4,.5,1)}.action-btn.action-btn-fire{background-color:#000;color:#ff3f35;border:2px solid #ff3f35;font-size:calc(var(--action-btn-size) * .45);--fire-btn-size: calc(var(--action-btn-size) * 1.6);width:var(--fire-btn-size);height:var(--fire-btn-size);margin:calc(-.5 * var(--fire-btn-size)) 0 0 calc(-.5 * var(--fire-btn-size))}.action-btn:hover,.action-btn:focus-visible{scale:1.2}.action-btn:active{scale:1}.action-menu.open .action-btn:not(.action-btn-fire){transform:rotate(var(--action-btn-angle)) translate(var(--fan-radius)) scale(1);opacity:1;pointer-events:auto}.action-menu.open .action-btn.action-btn-fire{transform:rotate(var(--action-btn-angle)) translate(calc(var(--fan-radius) + (var(--fire-btn-size) - var(--action-btn-size)) / 2)) scale(1);opacity:1;pointer-events:auto}.action-btn-inner{display:grid;place-items:center;width:100%;height:100%;transform:rotate(calc(-1 * var(--action-btn-angle)))}.action-menu.open .action-btn:nth-child(2){transition-delay:.03s}.action-menu.open .action-btn:nth-child(3){transition-delay:.06s}@media(prefers-reduced-motion:reduce){.action-btn{transition:opacity .15s}}\n";
 
-  // src/ui/controler/menu.ts
+  // src/ui/menu/action.ts
   var SPREAD_DEG = {
     corner: 100,
     side: 160
   };
   var ACTION_BTN_SIZE = 48;
   var FIRE_BTN_RATIO = 1.5;
-  var FAN_RADIUS = CTRL_ICON_SIZE / 2 + ACTION_BTN_SIZE * FIRE_BTN_RATIO / 2 + 4;
+  var FAN_RADIUS = MENU_ICON_SIZE / 2 + ACTION_BTN_SIZE * FIRE_BTN_RATIO / 2 + 4;
   var CNS2 = {
-    menu: "menu",
+    actionMenu: "action-menu",
     open: "open",
     actionBtn: "action-btn",
     actionBtnInner: "action-btn-inner"
   };
-  function createMenu(opts) {
+  function createActionMenu(opts) {
     const style = document.createElement("style");
-    style.textContent = menu_default;
+    style.textContent = action_default;
     opts.root.appendChild(style);
-    const menu = document.createElement("div");
-    menu.className = CNS2.menu;
-    menu.style.setProperty("--fan-radius", `${FAN_RADIUS}px`);
-    opts.root.appendChild(menu);
+    const actionMenu = document.createElement("div");
+    actionMenu.className = CNS2.actionMenu;
+    actionMenu.style.setProperty("--fan-radius", `${FAN_RADIUS}px`);
+    opts.root.appendChild(actionMenu);
     const actionBtns = opts.actions.map(
       (action) => createActionBtn({
-        root: menu,
+        root: actionMenu,
         ...action,
         onClick: () => {
           action.onClick();
@@ -726,26 +727,26 @@
     layout();
     return {
       setOpen(open) {
-        menu.classList.toggle(CNS2.open, open);
+        actionMenu.classList.toggle(CNS2.open, open);
       },
       isOpen() {
-        return menu.classList.contains(CNS2.open);
+        return actionMenu.classList.contains(CNS2.open);
       },
       setCenter(x, y) {
-        menu.style.left = `${x}px`;
-        menu.style.top = `${y}px`;
+        actionMenu.style.left = `${x}px`;
+        actionMenu.style.top = `${y}px`;
       },
-      updateMenuDirection(angleDeg) {
+      updateActionMenuDirection(angleDeg) {
         direction = simplifyAngle(angleDeg);
         layout();
       },
-      updateMenuSpreadType(type) {
+      updateActionMenuSpreadType(type) {
         spread = type;
         layout();
       },
       destroy() {
         actionBtns.forEach((btn) => btn.destroy());
-        menu.remove();
+        actionMenu.remove();
         style.remove();
       }
     };
@@ -782,9 +783,9 @@
     };
   }
 
-  // src/ui/controler/index.ts
-  function createControler(opts) {
-    const menu = createMenu({
+  // src/ui/menu/index.ts
+  function createMenu(opts) {
+    const menu = createActionMenu({
       root: opts.root,
       actions: opts.actions
     });
@@ -807,7 +808,7 @@
       menu.setOpen(false);
       opts.onClose?.();
     };
-    const icon = createCtrlIcon({
+    const icon = createMenuIcon({
       root: opts.root,
       // void は 関数の返り値を無視して強制的にundefinedにする演算子
       onTap: () => menu.isOpen() ? closeMenu() : void openMenu(),
@@ -837,10 +838,10 @@
     const iconX = r.x;
     const iconY = r.y;
     menu.setCenter(iconX, iconY);
-    menu.updateMenuDirection(
+    menu.updateActionMenuDirection(
       Math.atan2(innerHeight / 2 - iconY, innerWidth / 2 - iconX) * 180 / Math.PI
     );
-    menu.updateMenuSpreadType(
+    menu.updateActionMenuSpreadType(
       iconY < 120 || iconY > innerHeight - 120 ? "corner" : "side"
     );
   }
@@ -1093,6 +1094,7 @@
       let x = r.left + r.width / 2;
       let y = r.top + r.height / 2;
       const offset = frameOffset(c.frames);
+      if (!offset) return null;
       x += offset.x;
       y += offset.y;
       return { x, y };
@@ -1127,7 +1129,7 @@
   // src/app/closeSniperLite.ts
   var CloseSniperLite = class {
     uiHost;
-    ctrl;
+    menu;
     rm;
     // rmの処理はすべてccmのハンドラ内で行うようにする
     ccm;
@@ -1174,8 +1176,8 @@
       this.km = new KeyboardManager({
         isActivateKey: (e) => e.altKey && e.shiftKey && e.code === "KeyX",
         // Alt+Shift+X
-        onActivateKey: () => this.ctrl.tryOpen(),
-        onDeactivateKey: () => this.ctrl.close(),
+        onActivateKey: () => this.menu.tryOpen(),
+        onDeactivateKey: () => this.menu.close(),
         keyMap: {
           ArrowRight: () => this.nextCandidate(),
           ArrowUp: () => this.prevCandidate(),
@@ -1190,7 +1192,7 @@
           Space: () => this.fire()
         }
       });
-      this.ctrl = createControler({
+      this.menu = createMenu({
         root: this.uiHost.root,
         beforeOpen: () => this.searchCandidates(),
         onOpen: () => {
@@ -1222,7 +1224,7 @@
     }
     start() {
       if (this.mode === "quick") {
-        return void this.ctrl.tryOpen();
+        return void this.menu.tryOpen();
       }
       this.litePopToast("\u60AA\u8CEA\u306A\u5E83\u544A\u306B\u5BFE\u3057\u3066\u5F37\u70C8\u306A\u4E0D\u6E80\u3068\u65AD\u56FA\u305F\u308B\u53CD\u5BFE\u3092\u8868\u660E");
     }
@@ -1291,13 +1293,13 @@
         return;
       const msg = "\u3059\u3079\u3066\u306E\u5019\u88DC\u306B\u75DB\u6483\u3092\u4E0E\u3048\u307E\u3057\u305F";
       this.quickFinish(msg);
-      this.ctrl.close();
+      this.menu.close();
       this.litePopToast(msg);
     }
     quickFinish(msg) {
       if (this.mode !== "quick" || this.finished) return;
       this.finished = true;
-      this.ctrl.setVisible(false);
+      this.menu.setVisible(false);
       this.km.deactivate();
       const msgMs = msg ? 3e3 : 0;
       if (msg) popToast({ root: this.uiHost.root, msg, durationMs: msgMs });
@@ -1310,7 +1312,7 @@
     destroy() {
       if (this.destroyed) return;
       this.destroyed = true;
-      this.ctrl.destroy();
+      this.menu.destroy();
       this.rm.clear();
       this.ccm.clearCandidates();
       this.km.destroy();

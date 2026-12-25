@@ -1,9 +1,9 @@
-.ctrl-icon {
+.menu-icon {
   --main-color: #ff3f35;
   --sub-color: #000;
-  --ctrl-icon-size: 48px;
-  width: var(--ctrl-icon-size);
-  height: var(--ctrl-icon-size);
+  --menu-icon-size: 48px;
+  width: var(--menu-icon-size);
+  height: var(--menu-icon-size);
   box-sizing: border-box; /* borderを含めて48pxにする 中心のズレ防止*/
   position: fixed;
   padding: 2px;
@@ -25,29 +25,29 @@
     opacity 0.15s,
     transform 0.15s cubic-bezier(0.3, 1.4, 0.5, 1);
 }
-.ctrl-icon:hover,
-.ctrl-icon:focus-visible,
-.ctrl-icon.dragging {
+.menu-icon:hover,
+.menu-icon:focus-visible,
+.menu-icon.dragging {
   opacity: 1;
   transform: scale(1.1);
 }
-.ctrl-icon:active {
+.menu-icon:active {
   transform: scale(1);
 }
-.ctrl-icon.dragging {
+.menu-icon.dragging {
   transform: scale(1);
   cursor: grabbing;
 }
-.ctrl-icon.snapping {
+.menu-icon.snapping {
   transition:
     left 0.2s ease-out,
     top 0.2s ease-out,
     opacity 0.15s;
 }
-.ctrl-icon[hidden] {
+.menu-icon[hidden] {
   display: none;
 }
-.ctrl-icon svg {
+.menu-icon svg {
   width: 100%;
   height: 100%;
   fill: none; /* fillは内側の塗りつぶし */
