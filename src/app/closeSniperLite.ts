@@ -3,8 +3,7 @@ import { fire } from "./../core/index.js";
 import {
   createUiHost,
   popToast,
-  createMenu,
-  type Menu,
+  MenuManager,
   KeyboardManager,
 } from "./../ui/index.js";
 
@@ -19,7 +18,7 @@ export type CloseSniperLiteOptions = {
 };
 export class CloseSniperLite {
   private readonly uiHost;
-  private readonly menu: Menu;
+  private readonly mm: MenuManager;
   private readonly rm: ReticleManager; // rmの処理はすべてccmのハンドラ内で行うようにする
   private readonly ccm: CloseCandidatesManager;
   private readonly km: KeyboardManager;
@@ -65,8 +64,8 @@ export class CloseSniperLite {
     });
     this.km = new KeyboardManager({
       isActivateKey: (e) => e.altKey && e.shiftKey && e.code === "KeyX", // Alt+Shift+X
-      onActivateKey: () => this.menu.tryOpen(),
-      onDeactivateKey: () => this.menu.close(),
+      onActivateKey: () => this.readyAndAim(),
+      onDeactivateKey: () => this.standDown(),
       keyMap: {
         ArrowRight: () => this.nextCandidate(),
         ArrowUp: () => this.prevCandidate(),
@@ -82,17 +81,11 @@ export class CloseSniperLite {
       },
     });
 
-    this.menu = createMenu({
+    this.mm = new MenuManager({
       root: this.uiHost.root,
-      beforeOpen: () => this.searchCandidates(),
-      onOpen: () => {
-        this.km.activate();
-      },
-      onClose: () => {
-        this.km.deactivate();
-        this.ccm.clearCandidates();
-        this.quickFinish();
-      },
+      onTapIcon: (isOpen) =>
+        void (isOpen ? this.standDown() : this.readyAndAim()),
+
       actions: [
         {
           text: "prev",
@@ -115,7 +108,7 @@ export class CloseSniperLite {
 
   start() {
     if (this.mode === "quick") {
-      return void this.menu.tryOpen();
+      return void this.readyAndAim();
     }
     this.litePopToast("悪質な広告に対して強烈な不満と断固たる反対を表明");
   }
@@ -183,6 +176,19 @@ export class CloseSniperLite {
     this.ccm.setFocusToPrevCandidate();
   }
 
+  private readyAndAim() {
+    const shouldOpen = this.searchCandidates();
+    if (!shouldOpen) return;
+    this.km.activate();
+    this.mm.open();
+  }
+  private standDown() {
+    this.ccm.clearCandidates();
+    this.rm.clear();
+    this.km.deactivate();
+    this.mm.close();
+    this.quickFinish();
+  }
   private fire() {
     const candidates = this.ccm.focusedCandidate;
     if (candidates) {
@@ -194,14 +200,14 @@ export class CloseSniperLite {
 
     const msg = "すべての候補に痛撃を与えました";
     this.quickFinish(msg);
-    this.menu.close();
+    this.standDown();
     this.litePopToast(msg);
   }
 
   private quickFinish(msg?: string) {
     if (this.mode !== "quick" || this.finished) return;
     this.finished = true;
-    this.menu.setVisible(false);
+    this.mm.setVisible(false);
     this.km.deactivate();
     const msgMs = msg ? 3000 : 0;
     if (msg) popToast({ root: this.uiHost.root, msg, durationMs: msgMs });
@@ -216,7 +222,7 @@ export class CloseSniperLite {
   destroy() {
     if (this.destroyed) return;
     this.destroyed = true;
-    this.menu.destroy();
+    this.mm.destroy();
     this.rm.clear();
     this.ccm.clearCandidates();
     this.km.destroy();

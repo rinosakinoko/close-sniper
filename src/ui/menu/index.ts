@@ -1,97 +1,77 @@
-import {
-  createMenuIcon as createMenuIcon,
-  type MenuIcon as MenuIcon,
-} from "./icon.js";
-import { createActionMenu, type ActionDef, type ActionMenu } from "./action.js";
+import { createMenuIcon } from "./icon.js";
+import { createActionMenu, type ActionDef } from "./action.js";
 
+/**
+ * @param onTapIcon アイコンがタップされたときに呼ばれる処理。現在OpenかCloseかをboolで渡されるのでそれに応じた処理を記述すること。
+ * @param onOpen
+ * @param onClose
+ */
 export type MenuOptions = {
   root: ShadowRoot;
   actions: ActionDef[];
-
-  // throw erroはしないで。
-  /** メニューを開く前に呼ばれる関数。返り値がtrueならメニュー開くけど、falseなら開かん */
-  beforeOpen?: () => boolean | Promise<boolean>;
-  onOpen?: () => void;
-  onClose?: () => void;
+  onTapIcon: (isOpen: boolean) => void;
 };
 
-/**
- * menuのインターフェース
- * tryOpen(): メニューのオープンを試みる。beforeOpenがfalseの場合、すでに開いている場合は何もしない。
- */
-export type Menu = {
-  tryOpen(): Promise<void>;
-  close(): void;
-  isOpen(): boolean;
-  setVisible(visible: boolean): void;
-  destroy(): void;
-};
+export class MenuManager {
+  private actionMenu;
+  private icon;
+  private opening = false; // 連打による二重Openを防ぐためのフラグ
 
-export function createMenu(opts: MenuOptions): Menu {
-  const menu = createActionMenu({
-    root: opts.root,
-    actions: opts.actions,
-  });
+  constructor(opts: MenuOptions) {
+    this.actionMenu = createActionMenu({
+      root: opts.root,
+      actions: opts.actions,
+    });
+    this.icon = createMenuIcon({
+      root: opts.root,
+      // void は 関数の返り値を無視して強制的にundefinedにする演算子
+      onTap: () => opts.onTapIcon(this.actionMenu.isOpen()),
+      onMoveStart: () => {
+        if (this.actionMenu.isOpen()) {
+          this.close();
+        }
+      },
+    });
+  }
 
-  let opening = false; // 連打で2重に開かないようにするためのフラグ
-  const openMenu = async () => {
-    if (menu.isOpen() || opening) return;
-    opening = true;
-    try {
-      const canOpen = (await opts.beforeOpen?.()) ?? true;
-      if (!canOpen) return;
-      syncMenu(icon, menu); // アイコンの位置が変わっている可能性があるので、開く前に位置を同期しておく
-      menu.setOpen(true);
-      opts.onOpen?.();
-    } finally {
-      opening = false;
-    }
+  open = () => {
+    if (this.actionMenu.isOpen() || this.opening) return;
+    this.opening = true;
+
+    this.syncMenu(); // アイコンの位置が変わっている可能性があるので、開く前に位置を同期しておく
+    this.actionMenu.setOpen(true);
+
+    this.opening = false;
   };
 
-  const closeMenu = () => {
-    if (!menu.isOpen()) return;
-    menu.setOpen(false);
-    opts.onClose?.();
+  close = () => {
+    if (!this.actionMenu.isOpen()) return;
+    this.actionMenu.setOpen(false);
   };
 
-  const icon = createMenuIcon({
-    root: opts.root,
-    // void は 関数の返り値を無視して強制的にundefinedにする演算子
-    onTap: () => (menu.isOpen() ? closeMenu() : void openMenu()),
-    onMoveStart: () => {
-      if (menu.isOpen()) {
-        closeMenu();
-      }
-    },
-  });
+  isOpen = () => this.actionMenu.isOpen();
 
-  syncMenu(icon, menu);
-
-  return {
-    tryOpen: openMenu,
-    close: closeMenu,
-    isOpen: () => menu.isOpen(),
-    setVisible(visible) {
-      icon.setVisible(visible);
-      menu.setOpen(false); // アイコンの非表示切り替え時は問答無用で閉じる
-    },
-    destroy() {
-      icon.destroy();
-      menu.destroy();
-    },
+  setVisible = (visible: boolean) => {
+    this.icon.setVisible(visible);
+    this.actionMenu.setOpen(false); // アイコンの非表示切り替え時は問答無用で閉じる
   };
-}
 
-function syncMenu(icon: MenuIcon, menu: ActionMenu) {
-  const r = icon.getCenter();
-  const iconX = r.x;
-  const iconY = r.y;
-  menu.setCenter(iconX, iconY);
-  menu.updateActionMenuDirection(
-    (Math.atan2(innerHeight / 2 - iconY, innerWidth / 2 - iconX) * 180) /
-      Math.PI,
-  );
-  menu.updateActionMenuSpreadType(
-    iconY < 120 || iconY > innerHeight - 120 ? "corner" : "side",
-  );
+  destroy = () => {
+    this.icon.destroy();
+    this.actionMenu.destroy();
+  };
+
+  private syncMenu() {
+    const r = this.icon.getCenter();
+    const iconX = r.x;
+    const iconY = r.y;
+    this.actionMenu.setCenter(iconX, iconY);
+    this.actionMenu.updateActionMenuDirection(
+      (Math.atan2(innerHeight / 2 - iconY, innerWidth / 2 - iconX) * 180) /
+        Math.PI,
+    );
+    this.actionMenu.updateActionMenuSpreadType(
+      iconY < 120 || iconY > innerHeight - 120 ? "corner" : "side",
+    );
+  }
 }
