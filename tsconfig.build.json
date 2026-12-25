@@ -1,7 +1,7 @@
 {
   "compilerOptions": {
     // File Layout
-    "rootDir": "./build-config",
+    "rootDir": "./build",
     "noEmit": true,
 
     // Environment Settings
@@ -30,5 +30,5 @@
     "noPropertyAccessFromIndexSignature": true,
     "skipLibCheck": true
   },
-  "include": ["build-config"]
+  "include": ["build"]
 }
