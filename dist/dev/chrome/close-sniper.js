@@ -7,6 +7,7 @@
     for (const frame of root.querySelectorAll("iframe")) {
       const r = frame.getBoundingClientRect();
       const view = root.defaultView;
+      if (!view) continue;
       if (r.width <= 0 || r.height <= 0) continue;
       if (r.bottom < 0 || r.top > view.innerHeight) continue;
       if (r.right < 0 || r.left > view.innerWidth) continue;
@@ -352,12 +353,13 @@
   function findCloseCandidatesDeep(root = document) {
     const results = [];
     for (const { doc, frames } of walkDocs(root)) {
-      for (const c of findCloseCandidates(doc)) results.push({ ...c, frames });
+      for (const c of findCloseCandidatesInDocument(doc))
+        results.push({ ...c, frames });
     }
     return results.sort((a, b) => b.score - a.score);
   }
   var MIN_SCORE = 65;
-  function findCloseCandidates(root = document) {
+  function findCloseCandidatesInDocument(root = document) {
     const elems = [...root.querySelectorAll("*")];
     const fixedCache = /* @__PURE__ */ new WeakMap();
     const scored = elems.map((elem) => {

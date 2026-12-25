@@ -39,25 +39,29 @@ export function* walkDocs(
 }
 
 /** iframeの並びから、今現在最新のトップ基準のオフセットを計算する
+ * @param frames
+ * @returns offset もしすでに画面から削除されているなどしてオフセットが算出できない場合はnullを返す
  *
  * 使い方はこんな感じ👇️
- *```js
- * const { x, y } = frameOffset(c.frames);
+ *```ts
+ * const offset = frameOffset(c.frames);
+ * if (!offset) return;
  * const r = c.elem.getBoundingClientRect();
- * drawHighlight(r.left + x, r.top + y, r.width, r.height);
+ * drawHighlight(r.left + offset.x, r.top + offset.y, r.width, r.height);
  * ```
  */
-
 export function frameOffset(frames: HTMLIFrameElement[]): {
   x: number;
   y: number;
-} {
+} | null {
   let x = 0;
   let y = 0;
   for (const f of frames) {
+    const view = f.ownerDocument.defaultView;
+    if (!view || !f.isConnected) return null;
+
     const r = f.getBoundingClientRect();
-    // todo: defaultViewを現状!で無理やり取ってるけどまずいかもしれない。確認して。
-    const cs = f.ownerDocument.defaultView!.getComputedStyle(f);
+    const cs = view.getComputedStyle(f);
     // getBoundingClientRect は border の外側の座標なので、border の幅(clientLeft)と padding を足して、中身の表示領域の左上を求める
     x += r.left + f.clientLeft + parseFloat(cs.paddingLeft);
     y += r.top + f.clientTop + parseFloat(cs.paddingTop);

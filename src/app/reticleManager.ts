@@ -39,6 +39,7 @@ export class ReticleManager {
     let y = r.top + r.height / 2;
 
     const offset = frameOffset(c.frames);
+    if (!offset) return null;
     x += offset.x;
     y += offset.y;
     return { x, y };
