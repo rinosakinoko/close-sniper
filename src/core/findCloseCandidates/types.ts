@@ -10,7 +10,9 @@ export type Candidate = {
   reasons: string[];
   hasKeyRule: boolean;
 };
-export type PositionedCandidate = Candidate & { frames: HTMLIFrameElement[] };
+export type PositionedCandidate = Candidate & {
+  frameOffset: () => { x: number; y: number } | null;
+};
 export type WindowFrame = Window & typeof globalThis;
 /**
  *

@@ -1,6 +1,5 @@
 import { createReticle, type Reticle } from "./../ui/reticle.js";
 import type { PositionedCandidate } from "./../core/findCloseCandidates/types.js";
-import { frameOffset } from "../core/index.js";
 
 export class ReticleManager {
   private reticle: Reticle | null = null;
@@ -38,7 +37,7 @@ export class ReticleManager {
     let x = r.left + r.width / 2;
     let y = r.top + r.height / 2;
 
-    const offset = frameOffset(c.frames);
+    const offset = c.frameOffset();
     if (!offset) return null;
     x += offset.x;
     y += offset.y;
