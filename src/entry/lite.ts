@@ -1,4 +1,4 @@
-import { CloseSniperLite } from "../app/closeSniperLite.js";
+import { CloseSniperLite } from "../app/CloseSniperLite.js";
 
 declare global {
   interface Window {
