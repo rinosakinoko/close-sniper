@@ -1,9 +1,5 @@
 import fs from "node:fs";
-import {
-  buildBookmarklet,
-  type BuildType,
-  generateChromeManifestJson,
-} from "./helper.ts";
+import { buildBookmarklet, generateChromeManifestJson } from "./helper.ts";
 
 fs.mkdirSync("dist", { recursive: true });
 fs.mkdirSync("dist/dev", { recursive: true });
@@ -13,21 +9,10 @@ fs.mkdirSync("dist/dev", { recursive: true });
  * *******************/
 fs.mkdirSync("dist/dev/bookmarklet", { recursive: true });
 
-const targets: {
-  entry: string;
-  output: string;
-  buildType: Exclude<BuildType, "Default">;
-}[] = [
-  {
-    entry: "src/entry/lite.ts",
-    output: "dist/bookmarklet/close-sniper-lite.txt",
-    buildType: "Lite",
-  },
-];
-
-for (const target of targets) {
-  await buildBookmarklet(target.entry, target.output, target.buildType);
-}
+await buildBookmarklet(
+  "src/entry/lite.ts",
+  "dist/bookmarklet/close-sniper-lite.txt",
+);
 
 /**********************
  * Chrome拡張のビルド

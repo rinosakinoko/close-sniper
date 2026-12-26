@@ -8,7 +8,7 @@ import path from "node:path";
 export const encodeBookmarklet = (code: string) =>
   "javascript:" + code.replace(/[%\n#"]/g, (c) => encodeURIComponent(c));
 
-export type BuildType = "Lite" | "Default";
+export type BuildType = "Lite" | "Elite";
 export const generateLicenseHeader = (
   buildType: BuildType,
   isDebug?: boolean,
@@ -16,10 +16,9 @@ export const generateLicenseHeader = (
   const year = new Date().getFullYear();
   const pkg = JSON.parse(fs.readFileSync("./package.json", "utf-8"));
 
-  const bType = buildType === "Default" ? "" : " " + buildType;
   const mode = !!isDebug ? "[DEBUG MODE] " : "";
 
-  return `/*! ${mode}${pkg.name}${bType} v${pkg.version} | MIT License | (c) ${year} rinosakinoko | ${pkg.repository.url.replace("git+", "").replace(/\.git$/, "")} */`;
+  return `/*! ${mode}${pkg.name} ${buildType} v${pkg.version} | MIT License | (c) ${year} rinosakinoko | ${pkg.repository.url.replace("git+", "").replace(/\.git$/, "")} */`;
 };
 
 /**
@@ -50,7 +49,6 @@ export const generateChromeManifestJson = (js: string[]) => {
 export async function buildBookmarklet(
   entryPoint: string,
   outputPath: string,
-  buildType: Exclude<BuildType, "Default">,
   mode?: "release" | "debug",
 ) {
   const drop: Drop[] = mode === "debug" ? [] : ["console", "debugger"];
@@ -64,7 +62,7 @@ export async function buildBookmarklet(
     drop,
     plugins: [inlineMinifyCssPlugin],
     banner: {
-      js: generateLicenseHeader(buildType, mode === "debug"),
+      js: generateLicenseHeader("Lite", mode === "debug"),
     },
     legalComments: "none",
   });

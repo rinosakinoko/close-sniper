@@ -1170,7 +1170,7 @@
     }
   };
 
-  // src/app/closeSniperLite.ts
+  // src/app/CloseSniperLite.ts
   var CloseSniperLite = class {
     uiHost;
     mm;

@@ -1,11 +1,7 @@
 import { build } from "esbuild";
 import fs from "node:fs";
 import { inlineMinifyCssPlugin } from "./css-minify-plugin.ts";
-import {
-  buildBookmarklet,
-  type BuildType,
-  generateChromeManifestJson,
-} from "./helper.ts";
+import { buildBookmarklet, generateChromeManifestJson } from "./helper.ts";
 
 fs.mkdirSync("dist", { recursive: true });
 fs.mkdirSync("dist/dev", { recursive: true });
@@ -15,26 +11,11 @@ fs.mkdirSync("dist/dev", { recursive: true });
  * *******************/
 fs.mkdirSync("dist/dev/bookmarklet", { recursive: true });
 
-const targets: {
-  entry: string;
-  output: string;
-  buildType: Exclude<BuildType, "Default">;
-}[] = [
-  {
-    entry: "src/entry/lite.ts",
-    output: "dist/dev/bookmarklet/close-sniper-lite.txt",
-    buildType: "Lite",
-  },
-];
-
-for (const target of targets) {
-  await buildBookmarklet(
-    target.entry,
-    target.output,
-    target.buildType,
-    "debug",
-  );
-}
+await buildBookmarklet(
+  "src/entry/lite.ts",
+  "dist/dev/bookmarklet/close-sniper-lite.txt",
+  "debug",
+);
 
 /**********************
  * Chrome拡張のビルド
