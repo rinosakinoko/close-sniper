@@ -498,7 +498,7 @@
       position,
       opts.onTap,
       () => {
-        opts.onMoveStart?.();
+        opts.onDragStart?.();
       },
       (pos) => {
         position.ratio = pos;
@@ -569,6 +569,7 @@
     let justDragged = false;
     const pointerDownHandler = (e) => {
       if (e.button !== 0) return;
+      justDragged = false;
       btn.setPointerCapture(e.pointerId);
       const r = btn.getBoundingClientRect();
       start = { px: e.clientX, py: e.clientY, left: r.left, top: r.top };
@@ -798,11 +799,7 @@
         root: opts.root,
         // void は 関数の返り値を無視して強制的にundefinedにする演算子
         onTap: () => opts.onTapIcon(this.actionMenu.isOpen()),
-        onMoveStart: () => {
-          if (this.actionMenu.isOpen()) {
-            this.close();
-          }
-        }
+        onDragStart: () => opts.onDragStart()
       });
     }
     open = () => {
@@ -1188,6 +1185,7 @@
       this.mm = new MenuManager({
         root: this.uiHost.root,
         onTapIcon: (isOpen) => void (isOpen ? this.standDown() : this.readyAndAim()),
+        onDragStart: () => this.standDown(),
         actions: [
           {
             text: "prev",

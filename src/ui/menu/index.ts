@@ -10,6 +10,7 @@ export type MenuOptions = {
   root: ShadowRoot;
   actions: ActionDef[];
   onTapIcon: (isOpen: boolean) => void;
+  onDragStart: () => void;
 };
 
 export class MenuManager {
@@ -26,11 +27,7 @@ export class MenuManager {
       root: opts.root,
       // void は 関数の返り値を無視して強制的にundefinedにする演算子
       onTap: () => opts.onTapIcon(this.actionMenu.isOpen()),
-      onMoveStart: () => {
-        if (this.actionMenu.isOpen()) {
-          this.close();
-        }
-      },
+      onDragStart: () => opts.onDragStart(),
     });
   }
 

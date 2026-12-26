@@ -85,6 +85,7 @@ export class CloseSniperLite {
       root: this.uiHost.root,
       onTapIcon: (isOpen) =>
         void (isOpen ? this.standDown() : this.readyAndAim()),
+      onDragStart: () => this.standDown(),
 
       actions: [
         {

@@ -11,7 +11,7 @@ export type MenuIconOptions = {
   root: ShadowRoot;
   initial?: Ratio; // 保存しておいた位置（なければ右下寄り）
   onTap: () => void; // タップされたとき
-  onMoveStart?: () => void; // ドラッグが始まったとき
+  onDragStart?: () => void; // ドラッグが始まったとき
   onMoveEnd?: (pos: Ratio) => void; // ドラッグが終わったとき（位置の保存に使う）
 };
 
@@ -60,7 +60,7 @@ export function createMenuIcon(opts: MenuIconOptions): MenuIcon {
     position,
     opts.onTap,
     () => {
-      opts.onMoveStart?.();
+      opts.onDragStart?.();
     },
     (pos) => {
       position.ratio = pos;
@@ -149,7 +149,13 @@ function initPosition(
     getCenter,
     setPx,
     range,
-    ratio,
+    /* ここに `ratio`ってそのまま書くと、ratioプロパティにinitPositionのローカルのratioと同じ値を代入するって意味になるけど、あとからそれを更新するとローカルratioは書き換えられずに、プロパティの値だけ変わる。そのためget,setでローカル変数を書き換えるた必要がある。 */
+    get ratio() {
+      return ratio;
+    },
+    set ratio(v: Ratio) {
+      ratio = v;
+    },
   };
 }
 
@@ -175,25 +181,37 @@ function setDndBehavior(
     4: ブラウザの進むボタン/x2ボタン
     5: ペンの消しゴムボタン
   */
-  const pointerDownHandler = (e: PointerEvent) => {
+  const onPointerDown = (e: PointerEvent) => {
     if (e.button !== 0) return; // 左クリック・1本指タップだけ
+    /*
+    justDraggedはマウスでのドラッグ直後に生じるclick判定を無視するためのフラグ。
+    マウスではドラッグ後にマウスを離すとclick判定になるが
+    タッチではドラッグ後に指を離してもclick判定にならないことがある。
+    そのため、ドラッグ後最初のタッチが無視されないようにここでjustDraggedをfalseにしておく。
+    */
+    justDragged = false;
     btn.setPointerCapture(e.pointerId); // 指がボタンの外に出ても追い続ける
     const r = btn.getBoundingClientRect();
     start = { px: e.clientX, py: e.clientY, left: r.left, top: r.top };
     dragging = false;
   };
 
-  const startDrag = (e: PointerEvent) => {
+  const onPointerMove = (e: PointerEvent) => {
     if (!start) return;
     const dx = e.clientX - start.px;
     const dy = e.clientY - start.py;
-    // hypot は二乗和の平方根。要は指の移動距離
-    if (!dragging && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
-    dragging = true;
-    btn.classList.add(CNS.dragging);
-    position.setPx(start.left + dx, start.top + dy);
 
-    onMoveStart?.();
+    // ドラッグ開始の処理（最初の1回だけ）
+    if (!dragging) {
+      // hypot は二乗和の平方根。要は指の移動距離
+      if (Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+      dragging = true;
+      btn.classList.add(CNS.dragging);
+      onMoveStart?.();
+    }
+
+    // 位置の更新（動くたびに毎回）
+    position.setPx(start.left + dx, start.top + dy);
   };
 
   const endDrag = (e: PointerEvent) => {
@@ -221,8 +239,8 @@ function setDndBehavior(
     onMoveEnd?.(position.ratio);
   };
 
-  btn.addEventListener("pointerdown", pointerDownHandler);
-  btn.addEventListener("pointermove", startDrag);
+  btn.addEventListener("pointerdown", onPointerDown);
+  btn.addEventListener("pointermove", onPointerMove);
   btn.addEventListener("pointerup", endDrag);
   btn.addEventListener("pointercancel", endDrag);
 
