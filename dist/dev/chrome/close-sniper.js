@@ -898,6 +898,7 @@
     const logo = document.createElement("span");
     logo.classList.add("logo-on-toast");
     logo.innerHTML = RETICLE_ICON;
+    opt.root.querySelectorAll(".toast").forEach((el) => el.remove());
     toast.appendChild(logo);
     opt.root.appendChild(toast);
     setTimeout(() => {
