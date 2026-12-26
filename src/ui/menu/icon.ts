@@ -14,14 +14,6 @@ export type MenuIconOptions = {
   onDragStart?: () => void; // ドラッグが始まったとき
   onMoveEnd?: (pos: Ratio) => void; // ドラッグが終わったとき（位置の保存に使う）
 };
-
-export type MenuIcon = {
-  // アニメーションにかかわらず、ボタンの中心座標を返す
-  getCenter: () => { x: number; y: number };
-  setVisible(visible: boolean): void;
-  destroy(): void;
-};
-
 const DRAG_THRESHOLD = 6; // これ以上動いたら「タップ」ではなく「ドラッグ」とみなす(px)
 
 // ClassNameSのつもり
@@ -30,56 +22,60 @@ const CNS = {
   dragging: "dragging",
   snapping: "snapping",
 } as const;
-
 const clamp = (v: number, min: number, max: number) =>
   Math.min(Math.max(v, min), max);
+export class MenuIcon {
+  private position: ReturnType<typeof initPosition>;
+  private cleanAdjust: () => void;
+  private style: HTMLStyleElement;
+  private btn: HTMLButtonElement;
+  constructor(opts: MenuIconOptions) {
+    const style = document.createElement("style");
+    {
+      style.textContent = iconCss;
+    }
 
-export function createMenuIcon(opts: MenuIconOptions): MenuIcon {
-  const style = document.createElement("style");
-  {
-    style.textContent = iconCss;
+    const btn = document.createElement("button");
+    {
+      btn.type = "button";
+      btn.className = CNS.button;
+      btn.style.setProperty("--menu-icon-size", `${MENU_ICON_SIZE}px`);
+      btn.tabIndex = -1; // Tabでは止まらないようにする
+      btn.addEventListener("mousedown", (e) => e.preventDefault()); // クリック時にフォーカスが当たらないようにする
+      btn.setAttribute("aria-keyshortcuts", "Alt+Shift+X"); // todo: ショートカットを差し替えた場合にこれも変わるように実装してね
+      btn.setAttribute("aria-label", "広告の閉じるボタンを探す");
+      btn.innerHTML = RETICLE_ICON;
+    }
+
+    this.style = style;
+    this.btn = btn;
+    opts.root.append(style, btn);
+
+    this.position = initPosition(btn, opts.initial);
+    setDndBehavior(
+      btn,
+      this.position,
+      opts.onTap,
+      () => {
+        opts.onDragStart?.();
+      },
+      (pos) => {
+        this.position.ratio = pos;
+        opts.onMoveEnd?.(pos);
+      },
+    );
+
+    this.cleanAdjust = setAdjustOnResize(btn, this.position);
   }
 
-  const btn = document.createElement("button");
-  {
-    btn.type = "button";
-    btn.className = CNS.button;
-    btn.style.setProperty("--menu-icon-size", `${MENU_ICON_SIZE}px`);
-    btn.tabIndex = -1; // Tabでは止まらないようにする
-    btn.addEventListener("mousedown", (e) => e.preventDefault()); // クリック時にフォーカスが当たらないようにする
-    btn.setAttribute("aria-keyshortcuts", "Alt+Shift+X"); // todo: ショートカットを差し替えた場合にこれも変わるように実装してね
-    btn.setAttribute("aria-label", "広告の閉じるボタンを探す");
-    btn.innerHTML = RETICLE_ICON;
-  }
-
-  opts.root.append(style, btn);
-
-  const position = initPosition(btn, opts.initial);
-  setDndBehavior(
-    btn,
-    position,
-    opts.onTap,
-    () => {
-      opts.onDragStart?.();
-    },
-    (pos) => {
-      position.ratio = pos;
-      opts.onMoveEnd?.(pos);
-    },
-  );
-
-  const cleanAdjust = setAdjustOnResize(btn, position);
-
-  return {
-    getCenter: position.getCenter,
-    setVisible(visible) {
-      btn.hidden = !visible;
-    },
-    destroy() {
-      cleanAdjust();
-      style.remove();
-      btn.remove();
-    },
+  getCenter = () => this.position.getCenter();
+  setVisible = (visible: boolean) => {
+    this.btn.hidden = !visible;
+  };
+  destroy = () => {
+    this.cleanAdjust();
+    this.style.remove();
+    this.btn.remove();
   };
 }
 
