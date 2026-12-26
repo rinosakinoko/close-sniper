@@ -1,29 +1,70 @@
-import type { Transport } from "../transport/interface.js";
+import type {
+  CandidateId,
+  Command,
+  Downlink,
+  Report,
+  SessionId,
+  Unsubscribe,
+  Uplink,
+} from "../transport/protocol.js";
+import { createRandomId } from "../transport/randomId.js";
+import { CloseCandidatesManager } from "./closeCandidatesManager.js";
+import { HighlightManager } from "./highlightManager.js";
 
 export class FrameAgent {
-  private state: "idle" | "searching" = "idle";
-  private candidates = new Map<string, WeakRef<Element>>();
+  private readonly uplink: Uplink;
+  private readonly children: Downlink;
+  private readonly agentId = createRandomId();
+  private readonly unsubscribes: Unsubscribe[] = [];
 
-  constructor(private readonly uplink: Uplink) {
-    uplink.onCommand(this.handle); // アロー関数のプロパティなので this が外れない
+  private sessionId: SessionId | null = null; // null = 検索していない
+  private candidates = new Map<CandidateId, WeakRef<Element>>();
+  private ccm: CloseCandidatesManager;
+  private hm: HighlightManager;
+
+  constructor(uplink: Uplink, children: Downlink) {
+    this.uplink = uplink;
+    this.children = children;
+    this.ccm = new CloseCandidatesManager({
+      refreshOnInit: false,
+      onAfterRefresh: (candidates) => this.hm.highlight(candidates),
+      onClearCandidates: (candidates) => this.hm.clearHighlight(candidates),
+    });
+    this.hm = new HighlightManager();
+    this.unsubscribes.push(
+      uplink.onCommand(this.onCommand),
+      children.onReport(this.onChildReport),
+    );
   }
 
-  // ハンドラとして外部に登録するので、this固定のアロー関数として定義する
-  private handle = (cmd: Command) => {
+  // コールバックに渡すのでthis固定のためにアロー関数で定義する
+  private onCommand = (cmd: Command) => {
+    // 自分の処理をしてから、this.#children.send(cmd) で下へ転送する
     switch (cmd.type) {
       case "search-start":
-        this.state = "searching";
-        /* ... */ break;
+        this.sessionId = cmd.sessionId;
+        this.ccm.refreshCandidates();
+        break;
       case "click":
-        /* ... */ break;
+        if (this.sessionId !== cmd.sessionId) break; // セッションが違うので無視する
+        if (this.agentId !== cmd.agentId) break; // 宛先が違うので無視する
+        break;
       case "search-end":
-        this.state = "idle";
+        this.sessionId = null;
+        this.ccm.clearCandidates();
         this.candidates.clear();
         break;
     }
+    this.children.send(cmd);
+  };
+
+  private onChildReport = (r: Report) => {
+    // 座標はすでに ChildrenLink が直しているので、そのまま上へ送る
+    this.uplink.report(r);
   };
 
   destroy() {
-    /* listenerを外す */
+    this.unsubscribes.forEach((off) => off());
+    this.candidates.clear();
   }
 }
