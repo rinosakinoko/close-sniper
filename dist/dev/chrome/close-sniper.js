@@ -974,9 +974,6 @@
     }
   };
 
-  // src/app/candidate-marker.css
-  var candidate_marker_default = ".close-sniper-candidate{outline:4px solid #f0cc00!important;outline-offset:2px!important;box-shadow:0 0 0 10px #000!important}\n";
-
   // src/app/closeCandidatesManager.ts
   var CloseCandidatesManager = class {
     candidates = null;
@@ -1046,6 +1043,65 @@
     }
     get hasCandidates() {
       return this.candidates !== null && this.candidates.length > 0;
+    }
+  };
+
+  // src/app/candidate-marker.css
+  var candidate_marker_default = ".close-sniper-candidate{outline:4px solid #f0cc00!important;outline-offset:2px!important;box-shadow:0 0 0 10px #000!important}\n";
+
+  // src/app/highlightManager.ts
+  var HighlightManager = class {
+    // 最後のdestroyの全数調査で確実にremoveするために、weakmapではなく普通のmapで保持する。
+    styleInjectedDocMap = /* @__PURE__ */ new Map();
+    HIGHLIGHT_CLASS = "close-sniper-candidate";
+    constructor() {
+    }
+    highlight(c) {
+      this.refreshStyleInjectedDocs();
+      if (Array.isArray(c)) {
+        c.forEach((c2) => this.highlightSingle(c2));
+      } else {
+        this.highlightSingle(c);
+      }
+    }
+    highlightSingle(c) {
+      const doc = c.elem.ownerDocument;
+      this.injectStyles(doc);
+      c.elem.classList.add(this.HIGHLIGHT_CLASS);
+    }
+    clearHighlight(c) {
+      if (Array.isArray(c)) {
+        c.forEach((c2) => {
+          c2.elem.classList.remove(this.HIGHLIGHT_CLASS);
+        });
+      } else {
+        c.elem.classList.remove(this.HIGHLIGHT_CLASS);
+      }
+    }
+    destroy() {
+      this.styleInjectedDocMap.forEach((style) => style.remove());
+      this.styleInjectedDocMap.clear();
+    }
+    injectStyles(doc = document) {
+      const existing = this.styleInjectedDocMap.get(doc);
+      if (existing?.isConnected) return;
+      const container = doc.head ?? doc.documentElement ?? doc.body;
+      if (!container) return;
+      const style = doc.createElement("style");
+      style.textContent = candidate_marker_default;
+      container.appendChild(style);
+      this.styleInjectedDocMap.set(doc, style);
+    }
+    /**
+     * WeakMapではないので、定期的に破棄されたやつがいないか確認してクリーンに保つ
+     */
+    refreshStyleInjectedDocs() {
+      for (const [doc, style] of this.styleInjectedDocMap) {
+        if (!style.isConnected || !doc.defaultView) {
+          style.remove();
+          this.styleInjectedDocMap.delete(doc);
+        }
+      }
     }
   };
 
@@ -1119,14 +1175,12 @@
     mm;
     rm;
     // rmの処理はすべてccmのハンドラ内で行うようにする
+    hm;
     ccm;
     km;
     firedElems = /* @__PURE__ */ new WeakSet();
     onDestroy;
     mode;
-    // 最後のdestroyの全数調査で確実にremoveするために、weakmapではなく普通のmapで保持する。
-    // todo:ただこの仕事は、別のクラスに委譲することも考えて。ちょっと抱え込みすぎ
-    styleInjectedDocMap = /* @__PURE__ */ new Map();
     // 二重終了防止フラグ
     finished = false;
     destroyed = false;
@@ -1136,20 +1190,13 @@
       this.mode = mode ?? "lite";
       this.uiHost = createUiHost();
       this.rm = new ReticleManager();
+      this.hm = new HighlightManager();
       this.ccm = new CloseCandidatesManager({
         refreshOnInit: false,
         // 以下のハンドラはアロー関数でないとthisの対象がCloseSniperにならないので注意
-        onAfterRefresh: (candidates) => {
-          this.refreshStyleInjectedDocs();
-          candidates.forEach((c) => {
-            this.injectStyles(c.elem.ownerDocument);
-            c.elem.classList.add("close-sniper-candidate");
-          });
-        },
+        onAfterRefresh: (candidates) => this.hm.highlight(candidates),
         onClearCandidates: (candidates) => {
-          candidates.forEach((c) => {
-            c.elem.classList.remove("close-sniper-candidate");
-          });
+          this.hm.clearHighlight(candidates);
           this.rm.clear();
         },
         onSetFocus: (candidate) => {
@@ -1207,27 +1254,6 @@
         return void this.readyAndAim();
       }
       this.litePopToast("\u60AA\u8CEA\u306A\u5E83\u544A\u306B\u5BFE\u3057\u3066\u5F37\u70C8\u306A\u4E0D\u6E80\u3068\u65AD\u56FA\u305F\u308B\u53CD\u5BFE\u3092\u8868\u660E");
-    }
-    injectStyles(doc = document) {
-      const existing = this.styleInjectedDocMap.get(doc);
-      if (existing?.isConnected) return;
-      const container = doc.head ?? doc.documentElement ?? doc.body;
-      if (!container) return;
-      const style = doc.createElement("style");
-      style.textContent = candidate_marker_default;
-      container.appendChild(style);
-      this.styleInjectedDocMap.set(doc, style);
-    }
-    /**
-     * WeakMapではないので、定期的に破棄されたやつがいないか確認してクリーンに保つ
-     */
-    refreshStyleInjectedDocs() {
-      for (const [doc, style] of this.styleInjectedDocMap) {
-        if (!style.isConnected || !doc.defaultView) {
-          style.remove();
-          this.styleInjectedDocMap.delete(doc);
-        }
-      }
     }
     /**
      * ページ内の候補を検索する
@@ -1309,9 +1335,8 @@
       this.rm.clear();
       this.ccm.clearCandidates();
       this.km.destroy();
+      this.hm.destroy();
       this.uiHost.destroy();
-      this.styleInjectedDocMap.forEach((style) => style.remove());
-      this.styleInjectedDocMap.clear();
       this.onDestroy();
     }
   };

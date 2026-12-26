@@ -7,8 +7,8 @@ import {
   KeyboardManager,
 } from "./../ui/index.js";
 
-import candidateCss from "./candidate-marker.css";
 import { CloseCandidatesManager } from "./closeCandidatesManager.js";
+import { HighlightManager } from "./highlightManager.js";
 
 import { ReticleManager } from "./reticleManager.js";
 
@@ -20,14 +20,12 @@ export class CloseSniperLite {
   private readonly uiHost;
   private readonly mm: MenuManager;
   private readonly rm: ReticleManager; // rmの処理はすべてccmのハンドラ内で行うようにする
+  private readonly hm: HighlightManager;
   private readonly ccm: CloseCandidatesManager;
   private readonly km: KeyboardManager;
   private firedElems: WeakSet<Element> = new WeakSet();
   private readonly onDestroy: () => void;
   private readonly mode: "quick" | "lite";
-  // 最後のdestroyの全数調査で確実にremoveするために、weakmapではなく普通のmapで保持する。
-  // todo:ただこの仕事は、別のクラスに委譲することも考えて。ちょっと抱え込みすぎ
-  private styleInjectedDocMap = new Map<Document, HTMLStyleElement>();
 
   // 二重終了防止フラグ
   private finished = false;
@@ -38,20 +36,13 @@ export class CloseSniperLite {
     this.mode = mode ?? "lite";
     this.uiHost = createUiHost();
     this.rm = new ReticleManager();
+    this.hm = new HighlightManager();
     this.ccm = new CloseCandidatesManager({
       refreshOnInit: false,
       // 以下のハンドラはアロー関数でないとthisの対象がCloseSniperにならないので注意
-      onAfterRefresh: (candidates) => {
-        this.refreshStyleInjectedDocs();
-        candidates.forEach((c) => {
-          this.injectStyles(c.elem.ownerDocument); // iframe内の候補にもスタイルを注入する
-          c.elem.classList.add("close-sniper-candidate");
-        });
-      },
+      onAfterRefresh: (candidates) => this.hm.highlight(candidates),
       onClearCandidates: (candidates) => {
-        candidates.forEach((c) => {
-          c.elem.classList.remove("close-sniper-candidate");
-        });
+        this.hm.clearHighlight(candidates);
         this.rm.clear();
       },
       onSetFocus: (candidate) => {
@@ -112,32 +103,6 @@ export class CloseSniperLite {
       return void this.readyAndAim();
     }
     this.litePopToast("悪質な広告に対して強烈な不満と断固たる反対を表明");
-  }
-
-  private injectStyles(doc: Document = document) {
-    const existing = this.styleInjectedDocMap.get(doc);
-    if (existing?.isConnected) return;
-
-    const container = doc.head ?? doc.documentElement ?? doc.body;
-    if (!container) return;
-
-    const style = doc.createElement("style");
-    style.textContent = candidateCss;
-    container.appendChild(style);
-    this.styleInjectedDocMap.set(doc, style);
-  }
-
-  /**
-   * WeakMapではないので、定期的に破棄されたやつがいないか確認してクリーンに保つ
-   */
-  private refreshStyleInjectedDocs() {
-    for (const [doc, style] of this.styleInjectedDocMap) {
-      // styleが実際のDOMに接続されていないか、docのwindowが破棄されている場合は削除する
-      if (!style.isConnected || !doc.defaultView) {
-        style.remove();
-        this.styleInjectedDocMap.delete(doc);
-      }
-    }
   }
 
   /**
@@ -227,9 +192,8 @@ export class CloseSniperLite {
     this.rm.clear();
     this.ccm.clearCandidates();
     this.km.destroy();
+    this.hm.destroy();
     this.uiHost.destroy();
-    this.styleInjectedDocMap.forEach((style) => style.remove());
-    this.styleInjectedDocMap.clear(); // weakMapではないので、iframeが消えても参照が残っている場合があるので参照をクリアする
     this.onDestroy();
   }
 }
