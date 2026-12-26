@@ -1180,14 +1180,11 @@
     km;
     firedElems = /* @__PURE__ */ new WeakSet();
     onDestroy;
-    mode;
     // 二重終了防止フラグ
-    finished = false;
     destroyed = false;
-    constructor({ onDestroy: onDestroy2, mode } = {}) {
+    constructor({ onDestroy: onDestroy2 } = {}) {
       this.onDestroy = onDestroy2 ?? (() => {
       });
-      this.mode = mode ?? "lite";
       this.uiHost = createUiHost();
       this.rm = new ReticleManager();
       this.hm = new HighlightManager();
@@ -1248,12 +1245,7 @@
           }
         ]
       });
-    }
-    start() {
-      if (this.mode === "quick") {
-        return void this.readyAndAim();
-      }
-      this.litePopToast("\u60AA\u8CEA\u306A\u5E83\u544A\u306B\u5BFE\u3057\u3066\u5F37\u70C8\u306A\u4E0D\u6E80\u3068\u65AD\u56FA\u305F\u308B\u53CD\u5BFE\u3092\u8868\u660E");
+      this.readyAndAim();
     }
     /**
      * ページ内の候補を検索する
@@ -1278,9 +1270,10 @@
         );
         return true;
       }
-      const msg = "\u5019\u88DC\u304C\u898B\u3064\u304B\u308A\u307E\u305B\u3093\u3067\u3057\u305F";
-      this.quickFinish(msg);
-      this.litePopToast(msg);
+      popToast({
+        root: this.uiHost.root,
+        msg: "\u5019\u88DC\u304C\u898B\u3064\u304B\u308A\u307E\u305B\u3093\u3067\u3057\u305F"
+      });
       return false;
     }
     nextCandidate() {
@@ -1300,7 +1293,6 @@
       this.rm.clear();
       this.km.deactivate();
       this.mm.close();
-      this.quickFinish();
     }
     fire() {
       const candidates = this.ccm.focusedCandidate;
@@ -1310,23 +1302,11 @@
       }
       if (this.ccm.refreshCandidates((c) => this.firedElems.has(c.elem)) > 0)
         return;
-      const msg = "\u3059\u3079\u3066\u306E\u5019\u88DC\u306B\u75DB\u6483\u3092\u4E0E\u3048\u307E\u3057\u305F";
-      this.quickFinish(msg);
       this.standDown();
-      this.litePopToast(msg);
-    }
-    quickFinish(msg) {
-      if (this.mode !== "quick" || this.finished) return;
-      this.finished = true;
-      this.mm.setVisible(false);
-      this.km.deactivate();
-      const msgMs = msg ? 3e3 : 0;
-      if (msg) popToast({ root: this.uiHost.root, msg, durationMs: msgMs });
-      setTimeout(() => this.destroy(), msgMs);
-    }
-    litePopToast(msg) {
-      if (this.mode !== "lite") return;
-      popToast({ root: this.uiHost.root, msg });
+      popToast({
+        root: this.uiHost.root,
+        msg: "\u3059\u3079\u3066\u306E\u5019\u88DC\u306B\u75DB\u6483\u3092\u4E0E\u3048\u307E\u3057\u305F"
+      });
     }
     destroy() {
       if (this.destroyed) return;
@@ -1350,7 +1330,6 @@
   if (instance) {
     instance.destroy();
   } else {
-    window[KEY] = new CloseSniperLite({ onDestroy, mode: "lite" });
-    window[KEY].start();
+    window[KEY] = new CloseSniperLite({ onDestroy });
   }
 })();

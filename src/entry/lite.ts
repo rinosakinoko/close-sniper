@@ -15,6 +15,5 @@ const onDestroy = () => {
 if (instance) {
   instance.destroy();
 } else {
-  window[KEY] = new CloseSniperLite({ onDestroy, mode: "lite" });
-  window[KEY].start();
+  window[KEY] = new CloseSniperLite({ onDestroy });
 }

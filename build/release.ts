@@ -19,12 +19,7 @@ const targets: {
   buildType: Exclude<BuildType, "Default">;
 }[] = [
   {
-    entry: "src/entry/bml-quick.ts",
-    output: "dist/bookmarklet/close-sniper-quick.txt",
-    buildType: "Quick",
-  },
-  {
-    entry: "src/entry/bml-lite.ts",
+    entry: "src/entry/lite.ts",
     output: "dist/bookmarklet/close-sniper-lite.txt",
     buildType: "Lite",
   },

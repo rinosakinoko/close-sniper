@@ -14,7 +14,6 @@ import { ReticleManager } from "./reticleManager.js";
 
 export type CloseSniperLiteOptions = {
   onDestroy?: () => void;
-  mode?: "quick" | "lite";
 };
 export class CloseSniperLite {
   private readonly uiHost;
@@ -25,15 +24,12 @@ export class CloseSniperLite {
   private readonly km: KeyboardManager;
   private firedElems: WeakSet<Element> = new WeakSet();
   private readonly onDestroy: () => void;
-  private readonly mode: "quick" | "lite";
 
   // 二重終了防止フラグ
-  private finished = false;
   private destroyed = false;
 
-  constructor({ onDestroy, mode }: CloseSniperLiteOptions = {}) {
+  constructor({ onDestroy }: CloseSniperLiteOptions = {}) {
     this.onDestroy = onDestroy ?? (() => {});
-    this.mode = mode ?? "lite";
     this.uiHost = createUiHost();
     this.rm = new ReticleManager();
     this.hm = new HighlightManager();
@@ -96,13 +92,8 @@ export class CloseSniperLite {
         },
       ],
     });
-  }
 
-  start() {
-    if (this.mode === "quick") {
-      return void this.readyAndAim();
-    }
-    this.litePopToast("悪質な広告に対して強烈な不満と断固たる反対を表明");
+    this.readyAndAim();
   }
 
   /**
@@ -128,9 +119,10 @@ export class CloseSniperLite {
       );
       return true;
     }
-    const msg = "候補が見つかりませんでした";
-    this.quickFinish(msg);
-    this.litePopToast(msg);
+    popToast({
+      root: this.uiHost.root,
+      msg: "候補が見つかりませんでした",
+    });
     return false;
   }
 
@@ -153,7 +145,6 @@ export class CloseSniperLite {
     this.rm.clear();
     this.km.deactivate();
     this.mm.close();
-    this.quickFinish();
   }
   private fire() {
     const candidates = this.ccm.focusedCandidate;
@@ -164,25 +155,11 @@ export class CloseSniperLite {
     if (this.ccm.refreshCandidates((c) => this.firedElems.has(c.elem)) > 0)
       return;
 
-    const msg = "すべての候補に痛撃を与えました";
-    this.quickFinish(msg);
     this.standDown();
-    this.litePopToast(msg);
-  }
-
-  private quickFinish(msg?: string) {
-    if (this.mode !== "quick" || this.finished) return;
-    this.finished = true;
-    this.mm.setVisible(false);
-    this.km.deactivate();
-    const msgMs = msg ? 3000 : 0;
-    if (msg) popToast({ root: this.uiHost.root, msg, durationMs: msgMs });
-    setTimeout(() => this.destroy(), msgMs);
-  }
-
-  private litePopToast(msg: string) {
-    if (this.mode !== "lite") return;
-    popToast({ root: this.uiHost.root, msg });
+    popToast({
+      root: this.uiHost.root,
+      msg: "すべての候補に痛撃を与えました",
+    });
   }
 
   destroy() {

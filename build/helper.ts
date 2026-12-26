@@ -1,12 +1,14 @@
 import { build, type Drop } from "esbuild";
 import fs from "node:fs";
 import { inlineMinifyCssPlugin } from "./css-minify-plugin.ts";
+import { mkdir } from "node:fs/promises";
+import path from "node:path";
 
 /** 全部をエンコードすると文字数がだいぶ長くなるので、最小限エンコードしないとぶっ壊れる文字だけエンコードする*/
 export const encodeBookmarklet = (code: string) =>
   "javascript:" + code.replace(/[%\n#"]/g, (c) => encodeURIComponent(c));
 
-export type BuildType = "Lite" | "Quick" | "Default";
+export type BuildType = "Lite" | "Default";
 export const generateLicenseHeader = (
   buildType: BuildType,
   isDebug?: boolean,
@@ -47,7 +49,7 @@ export const generateChromeManifestJson = (js: string[]) => {
 
 export async function buildBookmarklet(
   entryPoint: string,
-  outputFile: string,
+  outputPath: string,
   buildType: Exclude<BuildType, "Default">,
   mode?: "release" | "debug",
 ) {
@@ -70,5 +72,6 @@ export async function buildBookmarklet(
   const code = result.outputFiles[0]!.text.replace(/"use strict";/g, "");
   const bml = encodeBookmarklet(code.trim());
 
-  fs.writeFileSync(outputFile, bml);
+  await mkdir(path.dirname(outputPath), { recursive: true });
+  fs.writeFileSync(outputPath, bml);
 }
