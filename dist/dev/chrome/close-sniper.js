@@ -475,162 +475,159 @@
     snapping: "snapping"
   };
   var clamp = (v, min, max) => Math.min(Math.max(v, min), max);
-  function createMenuIcon(opts) {
-    const style = document.createElement("style");
-    {
-      style.textContent = icon_default;
-    }
-    const btn = document.createElement("button");
-    {
-      btn.type = "button";
-      btn.className = CNS.button;
-      btn.style.setProperty("--menu-icon-size", `${MENU_ICON_SIZE}px`);
-      btn.tabIndex = -1;
-      btn.addEventListener("mousedown", (e) => e.preventDefault());
-      btn.setAttribute("aria-keyshortcuts", "Alt+Shift+X");
-      btn.setAttribute("aria-label", "\u5E83\u544A\u306E\u9589\u3058\u308B\u30DC\u30BF\u30F3\u3092\u63A2\u3059");
-      btn.innerHTML = RETICLE_ICON;
-    }
-    opts.root.append(style, btn);
-    const position = initPosition(btn, opts.initial);
-    setDndBehavior(
-      btn,
-      position,
-      opts.onTap,
-      () => {
-        opts.onDragStart?.();
-      },
-      (pos) => {
-        position.ratio = pos;
-        opts.onMoveEnd?.(pos);
+  var MenuIcon = class {
+    cleanAdjust;
+    style;
+    iconBtn;
+    ratio = { x: 1, y: 0.75 };
+    moveTarget = { left: 0, top: 0 };
+    opts;
+    start = null;
+    dragging = false;
+    justDragged = false;
+    constructor(opts) {
+      this.opts = opts;
+      const style = document.createElement("style");
+      {
+        style.textContent = icon_default;
       }
-    );
-    const cleanAdjust = setAdjustOnResize(btn, position);
-    return {
-      getCenter: position.getCenter,
-      setVisible(visible) {
-        btn.hidden = !visible;
-      },
-      destroy() {
-        cleanAdjust();
-        style.remove();
-        btn.remove();
+      const btn = document.createElement("button");
+      {
+        btn.type = "button";
+        btn.className = CNS.button;
+        btn.style.setProperty("--menu-icon-size", `${MENU_ICON_SIZE}px`);
+        btn.tabIndex = -1;
+        btn.addEventListener("mousedown", (e) => e.preventDefault());
+        btn.setAttribute("aria-keyshortcuts", "Alt+Shift+X");
+        btn.setAttribute("aria-label", "\u5E83\u544A\u306E\u9589\u3058\u308B\u30DC\u30BF\u30F3\u3092\u63A2\u3059");
+        btn.innerHTML = RETICLE_ICON;
       }
-    };
-  }
-  function initPosition(btn, initRatio) {
-    let ratio = initRatio ?? { x: 1, y: 0.75 };
-    const range = () => ({
-      maxX: window.innerWidth - MENU_ICON_SIZE - MENU_MARGIN,
-      maxY: window.innerHeight - MENU_ICON_SIZE - MENU_MARGIN
-    });
-    let target = { left: 0, top: 0 };
-    const setPx = (left, top) => {
-      const { maxX, maxY } = range();
-      target = {
+      this.style = style;
+      this.iconBtn = btn;
+      this.opts.root.append(style, btn);
+      if (this.opts.initial) this.ratio = this.opts.initial;
+      this.placeFromRatio();
+      this.setDndBehavior();
+      this.cleanAdjust = this.setAdjustOnResize();
+    }
+    setVisible(visible) {
+      this.iconBtn.hidden = !visible;
+    }
+    destroy() {
+      this.cleanAdjust();
+      this.style.remove();
+      this.iconBtn.remove();
+    }
+    range() {
+      return {
+        maxX: window.innerWidth - MENU_ICON_SIZE - MENU_MARGIN,
+        maxY: window.innerHeight - MENU_ICON_SIZE - MENU_MARGIN
+      };
+    }
+    placeFromPx(left, top) {
+      const { maxX, maxY } = this.range();
+      this.moveTarget = {
         left: clamp(left, MENU_MARGIN, maxX),
         top: clamp(top, MENU_MARGIN, maxY)
       };
-      btn.style.left = `${target.left}px`;
-      btn.style.top = `${target.top}px`;
-    };
-    const getCenter = () => ({
-      x: target.left + MENU_ICON_SIZE / 2,
-      y: target.top + MENU_ICON_SIZE / 2
-    });
-    const placeFromRatio = () => {
-      const { maxX, maxY } = range();
-      setPx(
-        MENU_MARGIN + ratio.x * (maxX - MENU_MARGIN),
-        MENU_MARGIN + ratio.y * (maxY - MENU_MARGIN)
-      );
-    };
-    const ratioFromPx = () => {
-      const { maxX, maxY } = range();
-      const r = btn.getBoundingClientRect();
+      this.iconBtn.style.left = `${this.moveTarget.left}px`;
+      this.iconBtn.style.top = `${this.moveTarget.top}px`;
+    }
+    getCenter() {
       return {
-        x: maxX > MENU_MARGIN ? (r.left - MENU_MARGIN) / (maxX - MENU_MARGIN) : 0,
-        y: maxY > MENU_MARGIN ? (r.top - MENU_MARGIN) / (maxY - MENU_MARGIN) : 0
+        x: this.moveTarget.left + MENU_ICON_SIZE / 2,
+        y: this.moveTarget.top + MENU_ICON_SIZE / 2
       };
-    };
-    placeFromRatio();
-    return {
-      ratioFromPx,
-      placeFromRatio,
-      getCenter,
-      setPx,
-      range,
-      ratio
-    };
-  }
-  function setDndBehavior(btn, position, onTap, onMoveStart, onMoveEnd) {
-    let start = null;
-    let dragging = false;
-    let justDragged = false;
-    const pointerDownHandler = (e) => {
-      if (e.button !== 0) return;
-      justDragged = false;
-      btn.setPointerCapture(e.pointerId);
-      const r = btn.getBoundingClientRect();
-      start = { px: e.clientX, py: e.clientY, left: r.left, top: r.top };
-      dragging = false;
-    };
-    const startDrag = (e) => {
-      if (!start) return;
-      const dx = e.clientX - start.px;
-      const dy = e.clientY - start.py;
-      if (!dragging && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
-      dragging = true;
-      btn.classList.add(CNS.dragging);
-      position.setPx(start.left + dx, start.top + dy);
-      onMoveStart?.();
-    };
-    const endDrag = (e) => {
-      if (!start) return;
-      if (btn.hasPointerCapture(e.pointerId))
-        btn.releasePointerCapture(e.pointerId);
-      start = null;
-      if (!dragging) return;
-      dragging = false;
-      justDragged = true;
-      btn.classList.remove(CNS.dragging);
-      {
-        const { maxX } = position.range();
-        const r = btn.getBoundingClientRect();
-        const toLeft = r.left + MENU_ICON_SIZE / 2 < window.innerWidth / 2;
-        btn.classList.add(CNS.snapping);
-        position.setPx(toLeft ? MENU_MARGIN : maxX, r.top);
-        setTimeout(() => btn.classList.remove(CNS.snapping), 200);
-        position.ratio = { ...position.ratioFromPx(), x: toLeft ? 0 : 1 };
-      }
-      onMoveEnd?.(position.ratio);
-    };
-    btn.addEventListener("pointerdown", pointerDownHandler);
-    btn.addEventListener("pointermove", startDrag);
-    btn.addEventListener("pointerup", endDrag);
-    btn.addEventListener("pointercancel", endDrag);
-    btn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      if (dragging) return;
-      if (justDragged) {
-        justDragged = false;
-        return;
-      }
-      onTap();
-    });
-  }
-  function setAdjustOnResize(btn, position) {
-    const onResize = () => position.placeFromRatio();
-    const onFullscreen = () => {
-      btn.hidden = !!document.fullscreenElement;
-    };
-    window.addEventListener("resize", onResize);
-    document.addEventListener("fullscreenchange", onFullscreen);
-    return () => {
-      window.removeEventListener("resize", onResize);
-      document.removeEventListener("fullscreenchange", onFullscreen);
-    };
-  }
+    }
+    /** 割合からpxを算出して位置を変更 */
+    placeFromRatio() {
+      const { maxX, maxY } = this.range();
+      this.placeFromPx(
+        MENU_MARGIN + this.ratio.x * (maxX - MENU_MARGIN),
+        MENU_MARGIN + this.ratio.y * (maxY - MENU_MARGIN)
+      );
+    }
+    setDndBehavior() {
+      const onPointerDown = (e) => {
+        if (e.button !== 0) return;
+        this.justDragged = false;
+        this.iconBtn.setPointerCapture(e.pointerId);
+        this.start = {
+          px: e.clientX,
+          py: e.clientY,
+          left: this.moveTarget.left,
+          top: this.moveTarget.top
+        };
+        this.dragging = false;
+      };
+      const onPointerMove = (e) => {
+        if (!this.start) return;
+        const dx = e.clientX - this.start.px;
+        const dy = e.clientY - this.start.py;
+        if (!this.dragging) {
+          if (Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+          this.dragging = true;
+          this.iconBtn.classList.add(CNS.dragging);
+          this.opts.onDragStart?.();
+        }
+        this.placeFromPx(this.start.left + dx, this.start.top + dy);
+      };
+      const endDrag = (e) => {
+        if (!this.start) return;
+        if (this.iconBtn.hasPointerCapture(e.pointerId))
+          this.iconBtn.releasePointerCapture(e.pointerId);
+        this.start = null;
+        if (!this.dragging) return;
+        this.dragging = false;
+        this.justDragged = true;
+        this.iconBtn.classList.remove(CNS.dragging);
+        {
+          const { maxX, maxY } = this.range();
+          const { left, top } = this.moveTarget;
+          const toLeft = left + MENU_ICON_SIZE / 2 < window.innerWidth / 2;
+          this.iconBtn.classList.add(CNS.snapping);
+          this.placeFromPx(toLeft ? MENU_MARGIN : maxX, top);
+          setTimeout(() => this.iconBtn.classList.remove(CNS.snapping), 200);
+          this.ratio = {
+            x: toLeft ? 0 : 1,
+            y: maxY > MENU_MARGIN ? (top - MENU_MARGIN) / (maxY - MENU_MARGIN) : 0
+            // 画面の縦幅が狭すぎる場合は、上端に吸い付かせる
+          };
+        }
+        this.opts.onDragEnd?.(this.ratio);
+      };
+      this.iconBtn.addEventListener("pointerdown", onPointerDown);
+      this.iconBtn.addEventListener("pointermove", onPointerMove);
+      this.iconBtn.addEventListener("pointerup", endDrag);
+      this.iconBtn.addEventListener("pointercancel", endDrag);
+      this.iconBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (this.dragging) return;
+        if (this.justDragged) {
+          this.justDragged = false;
+          return;
+        }
+        this.opts.onTap();
+      });
+    }
+    /**
+     * 画面の変化への対応を設定する
+     * @returns イベントリスナー解除用の関数
+     *
+     */
+    setAdjustOnResize() {
+      const onResize = () => this.placeFromRatio();
+      const onFullscreen = () => {
+        this.iconBtn.hidden = !!document.fullscreenElement;
+      };
+      window.addEventListener("resize", onResize);
+      document.addEventListener("fullscreenchange", onFullscreen);
+      return () => {
+        window.removeEventListener("resize", onResize);
+        document.removeEventListener("fullscreenchange", onFullscreen);
+      };
+    }
+  };
 
   // src/ui/menu/action.css
   var action_default = ".action-menu{position:fixed;width:0;height:0;pointer-events:none}.action-btn{--action-btn-size: 60px;position:absolute;margin:calc(-.5 * var(--action-btn-size)) 0 0 calc(-.5 * var(--action-btn-size));left:0;top:0;width:var(--action-btn-size);height:var(--action-btn-size);padding:1px;box-sizing:border-box;border-radius:50%;border:2px solid gray;background:#000;color:#fff;font-family:Arial Black,sans-serif;font-weight:700;font-size:calc(var(--action-btn-size) * .3);cursor:pointer;-webkit-tap-highlight-color:transparent;transform:rotate(var(--action-btn-angle)) translate(0) scale(.3);opacity:0;pointer-events:none;transition:transform .25s cubic-bezier(.3,1.4,.5,1),opacity .2s,scale .2s cubic-bezier(.3,1.4,.5,1)}.action-btn.action-btn-fire{background-color:#000;color:#ff3f35;border:2px solid #ff3f35;font-size:calc(var(--action-btn-size) * .45);--fire-btn-size: calc(var(--action-btn-size) * 1.6);width:var(--fire-btn-size);height:var(--fire-btn-size);margin:calc(-.5 * var(--fire-btn-size)) 0 0 calc(-.5 * var(--fire-btn-size))}.action-btn:hover,.action-btn:focus-visible{scale:1.2}.action-btn:active{scale:1}.action-menu.open .action-btn:not(.action-btn-fire){transform:rotate(var(--action-btn-angle)) translate(var(--fan-radius)) scale(1);opacity:1;pointer-events:auto}.action-menu.open .action-btn.action-btn-fire{transform:rotate(var(--action-btn-angle)) translate(calc(var(--fan-radius) + (var(--fire-btn-size) - var(--action-btn-size)) / 2)) scale(1);opacity:1;pointer-events:auto}.action-btn-inner{display:grid;place-items:center;width:100%;height:100%;transform:rotate(calc(-1 * var(--action-btn-angle)))}.action-menu.open .action-btn:nth-child(2){transition-delay:.03s}.action-menu.open .action-btn:nth-child(3){transition-delay:.06s}@media(prefers-reduced-motion:reduce){.action-btn{transition:opacity .15s}}\n";
@@ -795,7 +792,7 @@
         root: opts.root,
         actions: opts.actions
       });
-      this.icon = createMenuIcon({
+      this.icon = new MenuIcon({
         root: opts.root,
         // void は 関数の返り値を無視して強制的にundefinedにする演算子
         onTap: () => opts.onTapIcon(this.actionMenu.isOpen()),

@@ -12,7 +12,7 @@ export type MenuIconOptions = {
   initial?: Ratio; // 保存しておいた位置（なければ右下寄り）
   onTap: () => void; // タップされたとき
   onDragStart?: () => void; // ドラッグが始まったとき
-  onMoveEnd?: (pos: Ratio) => void; // ドラッグが終わったとき（位置の保存に使う）
+  onDragEnd?: (pos: Ratio) => void; // ドラッグが終わったとき（位置の保存に使う）
 };
 const DRAG_THRESHOLD = 6; // これ以上動いたら「タップ」ではなく「ドラッグ」とみなす(px)
 
@@ -24,12 +24,22 @@ const CNS = {
 } as const;
 const clamp = (v: number, min: number, max: number) =>
   Math.min(Math.max(v, min), max);
+
 export class MenuIcon {
-  private position: ReturnType<typeof initPosition>;
   private cleanAdjust: () => void;
   private style: HTMLStyleElement;
-  private btn: HTMLButtonElement;
+  private iconBtn: HTMLButtonElement;
+  private ratio: Ratio = { x: 1, y: 0.75 };
+  private moveTarget: { left: number; top: number } = { left: 0, top: 0 };
+  private readonly opts: MenuIconOptions;
+  private start: { px: number; py: number; left: number; top: number } | null =
+    null;
+  private dragging = false;
+  private justDragged = false;
+
   constructor(opts: MenuIconOptions) {
+    this.opts = opts;
+
     const style = document.createElement("style");
     {
       style.textContent = iconCss;
@@ -48,126 +58,57 @@ export class MenuIcon {
     }
 
     this.style = style;
-    this.btn = btn;
-    opts.root.append(style, btn);
-
-    this.position = initPosition(btn, opts.initial);
-    setDndBehavior(
-      btn,
-      this.position,
-      opts.onTap,
-      () => {
-        opts.onDragStart?.();
-      },
-      (pos) => {
-        this.position.ratio = pos;
-        opts.onMoveEnd?.(pos);
-      },
-    );
-
-    this.cleanAdjust = setAdjustOnResize(btn, this.position);
+    this.iconBtn = btn;
+    this.opts.root.append(style, btn);
+    if (this.opts.initial) this.ratio = this.opts.initial;
+    this.placeFromRatio();
+    this.setDndBehavior();
+    this.cleanAdjust = this.setAdjustOnResize();
   }
 
-  getCenter = () => this.position.getCenter();
-  setVisible = (visible: boolean) => {
-    this.btn.hidden = !visible;
-  };
-  destroy = () => {
+  setVisible(visible: boolean) {
+    this.iconBtn.hidden = !visible;
+  }
+  destroy() {
     this.cleanAdjust();
     this.style.remove();
-    this.btn.remove();
-  };
-}
+    this.iconBtn.remove();
+  }
 
-function initPosition(
-  btn: HTMLElement,
-  initRatio?: Ratio,
-): {
-  ratioFromPx: () => Ratio;
-  placeFromRatio: () => void;
-  setPx: (left: number, top: number) => void;
-  getCenter: () => { x: number; y: number };
-  range: () => {
-    maxX: number;
-    maxY: number;
-  };
-  ratio: Ratio;
-} {
-  let ratio: Ratio = initRatio ?? { x: 1, y: 0.75 };
-
-  const range = () => ({
-    maxX: window.innerWidth - MENU_ICON_SIZE - MENU_MARGIN,
-    maxY: window.innerHeight - MENU_ICON_SIZE - MENU_MARGIN,
-  });
-
-  let target = { left: 0, top: 0 };
-  /** pxを指定して位置を変更
-   * 画面外に出ないように制限付き
-   * */
-  const setPx = (left: number, top: number) => {
-    const { maxX, maxY } = range();
-    target = {
+  private range() {
+    return {
+      maxX: window.innerWidth - MENU_ICON_SIZE - MENU_MARGIN,
+      maxY: window.innerHeight - MENU_ICON_SIZE - MENU_MARGIN,
+    };
+  }
+  private placeFromPx(left: number, top: number) {
+    const { maxX, maxY } = this.range();
+    this.moveTarget = {
       left: clamp(left, MENU_MARGIN, maxX),
       top: clamp(top, MENU_MARGIN, maxY),
     };
-    btn.style.left = `${target.left}px`;
-    btn.style.top = `${target.top}px`;
-  };
-  const getCenter = () => ({
-    x: target.left + MENU_ICON_SIZE / 2,
-    y: target.top + MENU_ICON_SIZE / 2,
-  });
+    this.iconBtn.style.left = `${this.moveTarget.left}px`;
+    this.iconBtn.style.top = `${this.moveTarget.top}px`;
+  }
+
+  getCenter() {
+    return {
+      x: this.moveTarget.left + MENU_ICON_SIZE / 2,
+      y: this.moveTarget.top + MENU_ICON_SIZE / 2,
+    };
+  }
 
   /** 割合からpxを算出して位置を変更 */
-  const placeFromRatio = () => {
-    const { maxX, maxY } = range();
-    setPx(
-      MENU_MARGIN + ratio.x * (maxX - MENU_MARGIN),
-      MENU_MARGIN + ratio.y * (maxY - MENU_MARGIN),
+  private placeFromRatio() {
+    const { maxX, maxY } = this.range();
+    this.placeFromPx(
+      MENU_MARGIN + this.ratio.x * (maxX - MENU_MARGIN),
+      MENU_MARGIN + this.ratio.y * (maxY - MENU_MARGIN),
     );
-  };
+  }
 
-  /** 今のpx位置から割合を算出 */
-  const ratioFromPx = (): Ratio => {
-    const { maxX, maxY } = range();
-    const r = btn.getBoundingClientRect();
-    return {
-      x: maxX > MENU_MARGIN ? (r.left - MENU_MARGIN) / (maxX - MENU_MARGIN) : 0,
-      y: maxY > MENU_MARGIN ? (r.top - MENU_MARGIN) / (maxY - MENU_MARGIN) : 0,
-    };
-  };
-
-  placeFromRatio();
-
-  return {
-    ratioFromPx,
-    placeFromRatio,
-    getCenter,
-    setPx,
-    range,
-    /* ここに `ratio`ってそのまま書くと、ratioプロパティにinitPositionのローカルのratioと同じ値を代入するって意味になるけど、あとからそれを更新するとローカルratioは書き換えられずに、プロパティの値だけ変わる。そのためget,setでローカル変数を書き換えるた必要がある。 */
-    get ratio() {
-      return ratio;
-    },
-    set ratio(v: Ratio) {
-      ratio = v;
-    },
-  };
-}
-
-function setDndBehavior(
-  btn: HTMLElement,
-  position: ReturnType<typeof initPosition>,
-  onTap: () => void,
-  onMoveStart?: () => void,
-  onMoveEnd?: (pos: Ratio) => void,
-) {
-  let start: { px: number; py: number; left: number; top: number } | null =
-    null;
-  let dragging = false;
-  let justDragged = false;
-
-  /*
+  private setDndBehavior() {
+    /*
   [PointerEvent.button](https://developer.mozilla.org/ja/docs/Web/API/Pointer_events#%E3%83%9C%E3%82%BF%E3%83%B3%E3%81%AE%E7%8A%B6%E6%85%8B%E3%81%AE%E5%88%A4%E6%96%AD)
     -1: 最後のイベント以降、ボタンが押されていない状態
     0: 左クリック/1本指タップ/ペンの先端
@@ -177,99 +118,106 @@ function setDndBehavior(
     4: ブラウザの進むボタン/x2ボタン
     5: ペンの消しゴムボタン
   */
-  const onPointerDown = (e: PointerEvent) => {
-    if (e.button !== 0) return; // 左クリック・1本指タップだけ
-    /*
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.button !== 0) return; // 左クリック・1本指タップだけ
+      /*
     justDraggedはマウスでのドラッグ直後に生じるclick判定を無視するためのフラグ。
     マウスではドラッグ後にマウスを離すとclick判定になるが
     タッチではドラッグ後に指を離してもclick判定にならないことがある。
     そのため、ドラッグ後最初のタッチが無視されないようにここでjustDraggedをfalseにしておく。
     */
-    justDragged = false;
-    btn.setPointerCapture(e.pointerId); // 指がボタンの外に出ても追い続ける
-    const r = btn.getBoundingClientRect();
-    start = { px: e.clientX, py: e.clientY, left: r.left, top: r.top };
-    dragging = false;
-  };
+      this.justDragged = false;
+      this.iconBtn.setPointerCapture(e.pointerId); // 指がボタンの外に出ても追い続ける
+      this.start = {
+        px: e.clientX,
+        py: e.clientY,
+        left: this.moveTarget.left,
+        top: this.moveTarget.top,
+      };
+      this.dragging = false;
+    };
 
-  const onPointerMove = (e: PointerEvent) => {
-    if (!start) return;
-    const dx = e.clientX - start.px;
-    const dy = e.clientY - start.py;
+    const onPointerMove = (e: PointerEvent) => {
+      if (!this.start) return;
+      const dx = e.clientX - this.start.px;
+      const dy = e.clientY - this.start.py;
 
-    // ドラッグ開始の処理（最初の1回だけ）
-    if (!dragging) {
-      // hypot は二乗和の平方根。要は指の移動距離
-      if (Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
-      dragging = true;
-      btn.classList.add(CNS.dragging);
-      onMoveStart?.();
-    }
+      // ドラッグ開始の処理（最初の1回だけ）
+      if (!this.dragging) {
+        // hypot は二乗和の平方根。要は指の移動距離
+        if (Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+        this.dragging = true;
+        this.iconBtn.classList.add(CNS.dragging);
+        this.opts.onDragStart?.();
+      }
 
-    // 位置の更新（動くたびに毎回）
-    position.setPx(start.left + dx, start.top + dy);
-  };
+      // 位置の更新（動くたびに毎回）
+      this.placeFromPx(this.start.left + dx, this.start.top + dy);
+    };
 
-  const endDrag = (e: PointerEvent) => {
-    if (!start) return;
-    if (btn.hasPointerCapture(e.pointerId))
-      btn.releasePointerCapture(e.pointerId);
-    start = null;
-    if (!dragging) return;
+    const endDrag = (e: PointerEvent) => {
+      if (!this.start) return;
+      if (this.iconBtn.hasPointerCapture(e.pointerId))
+        this.iconBtn.releasePointerCapture(e.pointerId);
+      this.start = null;
+      if (!this.dragging) return;
 
-    dragging = false;
-    justDragged = true; // この直後に来る click をタップ扱いしない
-    btn.classList.remove(CNS.dragging);
+      this.dragging = false;
+      this.justDragged = true; // この直後に来る click をタップ扱いしない
+      this.iconBtn.classList.remove(CNS.dragging);
 
-    {
-      // 近い方の左右の端に吸い付かせる
-      const { maxX } = position.range();
-      const r = btn.getBoundingClientRect();
-      const toLeft = r.left + MENU_ICON_SIZE / 2 < window.innerWidth / 2;
-      btn.classList.add(CNS.snapping);
-      position.setPx(toLeft ? MENU_MARGIN : maxX, r.top);
-      setTimeout(() => btn.classList.remove(CNS.snapping), 200);
-      position.ratio = { ...position.ratioFromPx(), x: toLeft ? 0 : 1 };
-    }
+      {
+        // 近い方の左右の端に吸い付かせる
+        const { maxX, maxY } = this.range();
+        const { left, top } = this.moveTarget;
+        const toLeft = left + MENU_ICON_SIZE / 2 < window.innerWidth / 2;
+        this.iconBtn.classList.add(CNS.snapping);
+        this.placeFromPx(toLeft ? MENU_MARGIN : maxX, top);
+        setTimeout(() => this.iconBtn.classList.remove(CNS.snapping), 200);
+        this.ratio = {
+          x: toLeft ? 0 : 1,
+          y:
+            maxY > MENU_MARGIN ? (top - MENU_MARGIN) / (maxY - MENU_MARGIN) : 0,
+          // 画面の縦幅が狭すぎる場合は、上端に吸い付かせる
+        };
+      }
 
-    onMoveEnd?.(position.ratio);
-  };
+      this.opts.onDragEnd?.(this.ratio);
+    };
 
-  btn.addEventListener("pointerdown", onPointerDown);
-  btn.addEventListener("pointermove", onPointerMove);
-  btn.addEventListener("pointerup", endDrag);
-  btn.addEventListener("pointercancel", endDrag);
+    this.iconBtn.addEventListener("pointerdown", onPointerDown);
+    this.iconBtn.addEventListener("pointermove", onPointerMove);
+    this.iconBtn.addEventListener("pointerup", endDrag);
+    this.iconBtn.addEventListener("pointercancel", endDrag);
 
-  // タップの判定は click で行う（キーボードの Enter / Space でも押せるように）
-  btn.addEventListener("click", (e) => {
-    e.stopPropagation(); // ページ側の「外側クリックで閉じる」などに反応させない
-    if (dragging) return; // ドラッグ中はタップ扱いしない
-    if (justDragged) {
-      justDragged = false;
-      return;
-    }
-    onTap();
-  });
-}
+    // タップの判定は click で行う（キーボードの Enter / Space でも押せるように）
+    this.iconBtn.addEventListener("click", (e) => {
+      e.stopPropagation(); // ページ側の「外側クリックで閉じる」などに反応させない
+      if (this.dragging) return; // ドラッグ中はタップ扱いしない
+      if (this.justDragged) {
+        this.justDragged = false;
+        return;
+      }
+      this.opts.onTap();
+    });
+  }
 
-/**
- * 画面の変化への対応を設定する
- * @returns イベントリスナー解除用の関数
- *
- */
-function setAdjustOnResize(
-  btn: HTMLElement,
-  position: ReturnType<typeof initPosition>,
-) {
-  const onResize = () => position.placeFromRatio();
-  const onFullscreen = () => {
-    btn.hidden = !!document.fullscreenElement; // 動画の全画面中は隠す
-  };
-  window.addEventListener("resize", onResize);
-  document.addEventListener("fullscreenchange", onFullscreen);
+  /**
+   * 画面の変化への対応を設定する
+   * @returns イベントリスナー解除用の関数
+   *
+   */
+  private setAdjustOnResize() {
+    const onResize = () => this.placeFromRatio();
+    const onFullscreen = () => {
+      this.iconBtn.hidden = !!document.fullscreenElement; // 動画の全画面中は隠す
+    };
+    window.addEventListener("resize", onResize);
+    document.addEventListener("fullscreenchange", onFullscreen);
 
-  return () => {
-    window.removeEventListener("resize", onResize);
-    document.removeEventListener("fullscreenchange", onFullscreen);
-  };
+    return () => {
+      window.removeEventListener("resize", onResize);
+      document.removeEventListener("fullscreenchange", onFullscreen);
+    };
+  }
 }

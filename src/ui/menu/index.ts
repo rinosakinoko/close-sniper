@@ -1,4 +1,4 @@
-import { createMenuIcon } from "./icon.js";
+import { MenuIcon } from "./icon.js";
 import { createActionMenu, type ActionDef } from "./action.js";
 
 /**
@@ -23,7 +23,7 @@ export class MenuManager {
       root: opts.root,
       actions: opts.actions,
     });
-    this.icon = createMenuIcon({
+    this.icon = new MenuIcon({
       root: opts.root,
       // void は 関数の返り値を無視して強制的にundefinedにする演算子
       onTap: () => opts.onTapIcon(this.actionMenu.isOpen()),
