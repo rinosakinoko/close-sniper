@@ -12,10 +12,10 @@ import { HighlightManager } from "./highlightManager.js";
 
 import { ReticleManager } from "./reticleManager.js";
 
-export type CloseSniperLiteOptions = {
+export type CloseSniperOptions = {
   onDestroy?: () => void;
 };
-export class CloseSniperLite {
+export class CloseSniper {
   private readonly uiHost;
   private readonly mm: MenuManager;
   private readonly rm: ReticleManager; // rmの処理はすべてccmのハンドラ内で行うようにする
@@ -28,8 +28,9 @@ export class CloseSniperLite {
   // 二重終了防止フラグ
   private destroyed = false;
 
-  constructor({ onDestroy }: CloseSniperLiteOptions = {}) {
+  constructor({ onDestroy }: CloseSniperOptions = {}) {
     this.onDestroy = onDestroy ?? (() => {});
+
     this.uiHost = createUiHost();
     this.rm = new ReticleManager();
     this.hm = new HighlightManager();

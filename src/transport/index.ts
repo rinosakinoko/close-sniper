@@ -7,12 +7,11 @@ import {
   type Downlink,
   type LinkPair,
   PROTOCOL_VERSION,
-  type RectLike,
+  type RectData,
   type Report,
 } from "./protocol.js";
-import { createRandomId } from "./randomId.js";
 
-export { createRandomId, PROTOCOL_VERSION };
+export { PROTOCOL_VERSION };
 export type {
   AgentId,
   CandidateId,
@@ -21,6 +20,6 @@ export type {
   Command,
   Downlink,
   LinkPair,
-  RectLike,
+  RectData,
   Report,
 };

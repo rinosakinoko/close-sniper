@@ -1,8 +1,8 @@
-import { CloseSniperLite } from "../app/CloseSniperLite.js";
+import { CloseSniper } from "../app/CloseSniper.js";
 
 declare global {
   interface Window {
-    __closeSniperLite?: CloseSniperLite;
+    __closeSniperLite?: CloseSniper;
   }
 }
 const KEY = "__closeSniperLite";
@@ -15,5 +15,5 @@ const onDestroy = () => {
 if (instance) {
   instance.destroy();
 } else {
-  window[KEY] = new CloseSniperLite({ onDestroy });
+  window[KEY] = new CloseSniper({ onDestroy });
 }

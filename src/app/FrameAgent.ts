@@ -7,7 +7,7 @@ import type {
   Unsubscribe,
   Uplink,
 } from "../transport/protocol.js";
-import { createRandomId } from "../transport/randomId.js";
+import { createRandomId } from "../utils/randomId.js";
 import { CloseCandidatesManager } from "./closeCandidatesManager.js";
 import { HighlightManager } from "./highlightManager.js";
 

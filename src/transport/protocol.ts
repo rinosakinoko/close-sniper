@@ -25,7 +25,7 @@ export type RequestId = string;
  * 矩形。DOMRect はフレームをまたいで送れない(postMessage でコピーできない)ので、
  * プレーンなオブジェクトにする。
  */
-export interface RectLike {
+export interface RectData {
   x: number;
   y: number;
   width: number;
@@ -45,7 +45,7 @@ export interface CandidateInfo {
    * 中継する FrameAgent が iframe の位置(frameOffset)を足してから上へ送るので、
    * Controller に届いた時点でトップ基準になっている。
    */
-  rect: RectLike;
+  rect: RectData;
   /** デバッグ用。本番では送らなくてよい */
   reasons?: string[];
 }
