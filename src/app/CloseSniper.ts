@@ -118,6 +118,7 @@ export class CloseSniper {
   }
 
   private async readyAndAim() {
+    this.uiHost.raise(); // とりあえず最初にUIホストを最前面に持ってくる
     const shouldOpen = await this.searchCandidates();
     if (!shouldOpen) return;
     this.km.activate();
@@ -133,6 +134,7 @@ export class CloseSniper {
     const candidates = this.cm.focusedCandidate;
     if (!candidates) return;
     await this.cm.fire(candidates);
+    this.uiHost.raise(); // FIRE!ボタンを押した後に、別の広告が前面に出てきてしまうことがあるので、FIRE!ボタンを押した後にUIホストを最前面に持ってくる
     const count = await this.cm.refresh({ excludeFired: true });
     if (count === null) return; // 途中でキャンセルされた場合は何もしない
     if (count > 0) return; // まだ候補が残っている場合は何もしない

@@ -994,6 +994,19 @@
     host.style.cssText = `position:fixed; inset:0; z-index:${MAX_Z}; pointer-events:none;`;
     const root = host.attachShadow({ mode: "open" });
     document.documentElement.appendChild(host);
+    let usePopover = typeof host.showPopover === "function";
+    const raise = () => {
+      if (!usePopover) return;
+      try {
+        host.setAttribute("popover", "manual");
+        if (host.matches(":popover-open")) host.hidePopover();
+        host.showPopover();
+      } catch {
+        usePopover = false;
+        host.removeAttribute("popover");
+      }
+    };
+    raise();
     return {
       appendChild(el) {
         root.appendChild(el);
@@ -1003,7 +1016,8 @@
       },
       destroy() {
         host.remove();
-      }
+      },
+      raise
     };
   }
 
@@ -1376,6 +1390,7 @@
       this.cm.prev();
     }
     async readyAndAim() {
+      this.uiHost.raise();
       const shouldOpen = await this.searchCandidates();
       if (!shouldOpen) return;
       this.km.activate();
@@ -1391,6 +1406,7 @@
       const candidates = this.cm.focusedCandidate;
       if (!candidates) return;
       await this.cm.fire(candidates);
+      this.uiHost.raise();
       const count = await this.cm.refresh({ excludeFired: true });
       if (count === null) return;
       if (count > 0) return;
