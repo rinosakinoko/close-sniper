@@ -118,7 +118,7 @@ export class CloseSniper {
   }
 
   private async readyAndAim() {
-    const shouldOpen = await this.searchCandidates();
+    const shouldOpen = this.searchCandidates();
     if (!shouldOpen) return;
     this.km.activate();
     this.mm.open();
