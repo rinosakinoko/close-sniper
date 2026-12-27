@@ -45,7 +45,7 @@ export interface CandidateInfo {
    * 中継する FrameAgent が iframe の位置(frameOffset)を足してから上へ送るので、
    * Controller に届いた時点でトップ基準になっている。
    */
-  rect: RectData;
+  adjustedRect: RectData;
   /** デバッグ用。本番では送らなくてよい */
   reasons?: string[];
 }
@@ -56,9 +56,20 @@ export interface CandidateInfo {
 
 export type Command =
   /** 検索を開始する。各 FrameAgent は候補を探して報告する */
-  | { type: "search-start"; sessionId: SessionId }
-  /** 候補の矩形だけを取り直して報告し直す(スクロールしたときなど) */
-  | { type: "refresh-rects"; sessionId: SessionId }
+  | { type: "search-start"; sessionId: SessionId; excludeFired?: boolean }
+  | {
+      type: "highlight";
+      sessionId: SessionId;
+      on: boolean;
+      candidateIds?: CandidateId[];
+    }
+  | {
+      type: "focus";
+      sessionId: SessionId;
+      agentId: AgentId | null;
+      candidateId: CandidateId | null;
+    }
+
   /** 指定した候補をクリックする。agentId で宛先の FrameAgent まで中継される */
   | {
       type: "click";
@@ -75,10 +86,9 @@ export type Command =
 // ───────────────────────────────────────────
 
 export type ClickFailureReason =
-  | "inactive" // 検索中ではない、または sessionId が違う
-  | "not-found" // そのIDの候補を知らない
-  | "detached" // 要素が DOM から消えていた
-  | "hidden"; // 要素が見えなくなっていた
+  | "inactive" // セッションが無効
+  | "fire-failed" // クリック命令は届いたが、fire() が false を返した
+  | "not-found"; // そのIDの候補を知らない
 
 export type Report =
   /** 見つけた候補の一覧。中継されるたびに rect が上のフレーム基準に直される */
@@ -87,6 +97,14 @@ export type Report =
       sessionId: SessionId;
       agentId: AgentId;
       candidates: CandidateInfo[];
+    }
+  /** 候補の矩形が更新されたことを報告 */
+  | {
+      type: "rect-update";
+      sessionId: SessionId;
+      agentId: AgentId;
+      candidateId: CandidateId;
+      rect: RectData;
     }
   /** クリック命令の結果 */
   | {
@@ -123,7 +141,7 @@ export interface Uplink {
 export interface Downlink {
   /**
    * 命令を下へ送る。
-   * - search-start / refresh-rects / search-end は全員に届ける
+   * - search-start / search-end は全員に届ける
    * - click は agentId を見て、その FrameAgent がいる方向にだけ届ける
    */
   send(cmd: Command): void;

@@ -4,7 +4,7 @@ import { preFilter } from "./preFilter.js";
 import type { Candidate, PositionedCandidate } from "./types.js";
 
 export type { PositionedCandidate };
-
+export { frameOffset };
 /**
  * 同一オリジンのすべてのdocument（iframe含む）からcloseを取り出す。
  * @param root

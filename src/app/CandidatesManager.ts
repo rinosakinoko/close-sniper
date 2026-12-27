@@ -1,5 +1,5 @@
 import type { RectData } from "../transport/protocol.js";
-import type { CandidatesProvider } from "./CandidatesProvider.js";
+import type { CandidateProvider } from "./CandidatesProvider/interface.js";
 
 /**
  * @property key Lite: 連番 / Elite: agentId + candidateId
@@ -19,7 +19,7 @@ export type CandidatesManagerInitOpts = {
 };
 
 export class CandidatesManager {
-  private readonly provider: CandidatesProvider;
+  private readonly provider: CandidateProvider;
   private candidates: CandidateView[] | null = null;
   private focusedIdx = 0;
   private onSetFocus: ((candidate: CandidateView | null) => void) | null = null;
@@ -27,7 +27,7 @@ export class CandidatesManager {
   private generation = 0; // 検索の世代。検索中に古い検索が終わった場合は無視するために使う
 
   constructor(
-    provider: CandidatesProvider,
+    provider: CandidateProvider,
     {
       onSetFocus,
     }: CandidatesManagerInitOpts = {} /* オプションなしでも動かせるように */,

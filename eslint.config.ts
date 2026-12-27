@@ -25,8 +25,17 @@ export default defineConfig([
     rules: {
       "@typescript-eslint/no-floating-promises": "warn",
       "@typescript-eslint/no-explicit-any": "warn",
+      "@typescript-eslint/switch-exhaustiveness-check": "error",
+      "@typescript-eslint/only-throw-error": "warn",
+      "@typescript-eslint/no-unnecessary-condition": "warn",
+      "@typescript-eslint/consistent-type-assertions": [
+        "warn",
+        { assertionStyle: "never" },
+      ],
+      "@typescript-eslint/no-non-null-assertion": "warn",
+      "@typescript-eslint/prefer-readonly": "warn",
       "@typescript-eslint/no-unused-vars": [
-        "error", // 警告にしたい場合は "warn"
+        "warn",
         {
           // 関数の引数（_req, _unused など）を無視
           argsIgnorePattern: "^_",

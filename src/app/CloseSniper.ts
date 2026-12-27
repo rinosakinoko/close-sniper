@@ -5,12 +5,12 @@ import {
   KeyboardManager,
 } from "./../ui/index.js";
 import { CandidatesManager } from "./CandidatesManager.js";
-import type { CandidatesProvider } from "./CandidatesProvider.js";
+import type { CandidateProvider } from "./CandidatesProvider/interface.js";
 
 import { ReticleManager } from "./reticleManager.js";
 
 export type CloseSniperOptions = {
-  provider: CandidatesProvider;
+  provider: CandidateProvider;
   onDestroy?: () => void;
 };
 export class CloseSniper {

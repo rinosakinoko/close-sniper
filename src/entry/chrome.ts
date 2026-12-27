@@ -1,4 +1,4 @@
-import { LocalCandidateProvider } from "../app/CandidatesProvider.js";
+import { LocalCandidateProvider } from "../app/CandidatesProvider/local.js";
 import { CloseSniper } from "../app/CloseSniper.js";
 
 declare global {

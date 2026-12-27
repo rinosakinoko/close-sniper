@@ -523,15 +523,12 @@
     }
   };
 
-  // src/app/CandidatesProvider.ts
-  var LocalCandidateProvider = class {
+  // src/app/CandidatesProvider/store.ts
+  var CandidateStore = class {
     hm = new HighlightManager();
     found = /* @__PURE__ */ new Map();
-    // 探した部品
     firedElems = /* @__PURE__ */ new WeakSet();
-    constructor() {
-    }
-    async fetch({ excludeFired } = {}) {
+    search(excludeFired = false) {
       if (!excludeFired) this.firedElems = /* @__PURE__ */ new WeakSet();
       this.found.clear();
       const found = findCloseCandidatesDeep();
@@ -540,10 +537,15 @@
       } else {
         found.forEach((c) => this.found.set(createRandomId(), c));
       }
-      return Array.from(this.found, toView);
+      return Array.from(this.found.entries());
     }
-    async fire(c) {
-      const f = this.found.get(c.key);
+    setHighlight(on) {
+      const candidates = [...this.found.values()];
+      if (on) this.hm.highlight(candidates);
+      else this.hm.clearHighlight(candidates);
+    }
+    fire(key) {
+      const f = this.found.get(key);
       if (!f) {
         return false;
       }
@@ -551,20 +553,42 @@
       if (result) this.firedElems.add(f.elem);
       return result;
     }
-    focus(_c) {
+    get(key) {
+      return this.found.get(key);
     }
-    setHighlight(on) {
-      const candidates = [...this.found.values()];
-      if (on) this.hm.highlight(candidates);
-      else this.hm.clearHighlight(candidates);
+    clear() {
+      this.setHighlight(false);
+      this.found.clear();
     }
     destroy() {
       this.clear();
       this.hm.destroy();
     }
+  };
+
+  // src/app/CandidatesProvider/local.ts
+  var LocalCandidateProvider = class {
+    store = new CandidateStore();
+    constructor() {
+    }
+    fetch({ excludeFired } = {}) {
+      const list = [...this.store.search(excludeFired)].map(toView);
+      this.store.setHighlight(true);
+      return Promise.resolve(list);
+    }
+    fire(c) {
+      return Promise.resolve(this.store.fire(c.key));
+    }
+    focus(_c) {
+    }
+    setHighlight(on) {
+      this.store.setHighlight(on);
+    }
+    destroy() {
+      this.store.destroy();
+    }
     clear() {
-      this.setHighlight(false);
-      this.found.clear();
+      this.store.clear();
     }
   };
   function toView([key, c]) {
@@ -1228,8 +1252,8 @@
     elemCenter(c) {
       const r = c.getRect();
       if (!r) return null;
-      let x = r.x + r.width / 2;
-      let y = r.y + r.height / 2;
+      const x = r.x + r.width / 2;
+      const y = r.y + r.height / 2;
       return { x, y };
     }
     /** 要素の位置を追跡し、照準を更新する
@@ -1287,7 +1311,7 @@
       this.km = new KeyboardManager({
         isActivateKey: (e) => e.altKey && e.shiftKey && e.code === "KeyX",
         // Alt+Shift+X
-        onActivateKey: () => this.readyAndAim(),
+        onActivateKey: () => void this.readyAndAim(),
         onDeactivateKey: () => this.standDown(),
         keyMap: {
           ArrowRight: () => this.nextCandidate(),
@@ -1298,9 +1322,9 @@
           KeyH: () => this.prevCandidate(),
           KeyK: () => this.prevCandidate(),
           KeyJ: () => this.nextCandidate(),
-          Enter: () => this.fire(),
-          NumpadEnter: () => this.fire(),
-          Space: () => this.fire()
+          Enter: () => void this.fire(),
+          NumpadEnter: () => void this.fire(),
+          Space: () => void this.fire()
         }
       });
       this.mm = new MenuManager({
@@ -1316,7 +1340,7 @@
           {
             text: "FIRE!",
             className: "action-btn-fire",
-            onClick: () => this.fire()
+            onClick: () => void this.fire()
           },
           {
             text: "next",
@@ -1325,7 +1349,7 @@
           }
         ]
       });
-      this.readyAndAim();
+      void this.readyAndAim();
     }
     /**
      * ページ内の候補を検索する
