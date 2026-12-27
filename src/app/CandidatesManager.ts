@@ -28,12 +28,12 @@ export class CandidatesManager {
   constructor(
     provider: CandidatesProvider,
     {
-      onSetFocus: onChangeFocus,
+      onSetFocus,
     }: CandidatesManagerInitOpts = {} /* オプションなしでも動かせるように */,
   ) {
     this.provider = provider;
 
-    this.onSetFocus = onChangeFocus ?? null;
+    this.onSetFocus = onSetFocus ?? null;
   }
 
   /**
@@ -44,7 +44,7 @@ export class CandidatesManager {
   refresh(opts?: { excludeFired?: boolean }): Promise<number> {
     // すでに検索中なら、検索中のPromiseを返す。検索前なら、検索を開始してPromiseを返す
     return (this.refreshing ??= this._refresh(opts).finally(() => {
-      this.refreshing = null; // 検索が終わったら、refreshingをnullに戻す
+      this.refreshing = null; // 検索が終了したら、refreshingをnullに戻す
     }));
   }
 
@@ -52,6 +52,7 @@ export class CandidatesManager {
     this.clear();
     const list = await this.provider.fetch(opts);
     this.candidates = list.sort((a, b) => b.score - a.score);
+    this.provider.setHighlight(false);
     this.focusedIdx = 0;
     this.focus(this.focusedCandidate);
     return this.candidates.length;
@@ -64,6 +65,7 @@ export class CandidatesManager {
 
   clear() {
     if (!this.candidates) return;
+    this.provider.setHighlight(true);
     this.provider.clear();
     this.focus(null);
     this.candidates = null;
@@ -95,6 +97,10 @@ export class CandidatesManager {
     this.provider.focus(this.focusedCandidate);
     this.onSetFocus?.(this.focusedCandidate);
     return this.focusedCandidate;
+  }
+
+  fire(c: CandidateView): Promise<boolean> {
+    return this.provider.fire(c);
   }
 
   get focusedCandidate(): CandidateView | null {

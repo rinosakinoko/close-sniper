@@ -457,6 +457,136 @@
     tmp.remove();
   }
 
+  // src/utils/randomId.ts
+  function createRandomId() {
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  }
+
+  // src/app/candidate-marker.css
+  var candidate_marker_default = ".close-sniper-candidate{outline:4px solid #f0cc00!important;outline-offset:2px!important;box-shadow:0 0 0 10px #000!important}\n";
+
+  // src/app/highlightManager.ts
+  var HighlightManager = class {
+    // 最後のdestroyの全数調査で確実にremoveするために、weakmapではなく普通のmapで保持する。
+    styleInjectedDocMap = /* @__PURE__ */ new Map();
+    HIGHLIGHT_CLASS = "close-sniper-candidate";
+    constructor() {
+    }
+    highlight(c) {
+      this.refreshStyleInjectedDocs();
+      if (Array.isArray(c)) {
+        c.forEach((c2) => this.highlightSingle(c2));
+      } else {
+        this.highlightSingle(c);
+      }
+    }
+    highlightSingle(c) {
+      const doc = c.elem.ownerDocument;
+      this.injectStyles(doc);
+      c.elem.classList.add(this.HIGHLIGHT_CLASS);
+    }
+    clearHighlight(c) {
+      if (Array.isArray(c)) {
+        c.forEach((c2) => {
+          c2.elem.classList.remove(this.HIGHLIGHT_CLASS);
+        });
+      } else {
+        c.elem.classList.remove(this.HIGHLIGHT_CLASS);
+      }
+    }
+    destroy() {
+      this.styleInjectedDocMap.forEach((style) => style.remove());
+      this.styleInjectedDocMap.clear();
+    }
+    injectStyles(doc = document) {
+      const existing = this.styleInjectedDocMap.get(doc);
+      if (existing?.isConnected) return;
+      const container = doc.head ?? doc.documentElement ?? doc.body;
+      if (!container) return;
+      const style = doc.createElement("style");
+      style.textContent = candidate_marker_default;
+      container.appendChild(style);
+      this.styleInjectedDocMap.set(doc, style);
+    }
+    /**
+     * WeakMapではないので、定期的に破棄されたやつがいないか確認してクリーンに保つ
+     */
+    refreshStyleInjectedDocs() {
+      for (const [doc, style] of this.styleInjectedDocMap) {
+        if (!style.isConnected || !doc.defaultView) {
+          style.remove();
+          this.styleInjectedDocMap.delete(doc);
+        }
+      }
+    }
+  };
+
+  // src/app/CandidatesProvider.ts
+  var LocalCandidateProvider = class {
+    hm = new HighlightManager();
+    found = /* @__PURE__ */ new Map();
+    // 探した部品
+    firedElems = /* @__PURE__ */ new WeakSet();
+    constructor() {
+    }
+    async fetch({ excludeFired } = {}) {
+      if (!excludeFired) this.firedElems = /* @__PURE__ */ new WeakSet();
+      this.found.clear();
+      const found = findCloseCandidatesDeep();
+      if (excludeFired) {
+        found.filter((c) => !this.firedElems.has(c.elem)).forEach((c) => this.found.set(createRandomId(), c));
+      } else {
+        found.forEach((c) => this.found.set(createRandomId(), c));
+      }
+      return Array.from(this.found, toView);
+    }
+    async fire(c) {
+      const f = this.found.get(c.key);
+      if (!f) {
+        return false;
+      }
+      const result = fire(f.elem);
+      if (result) this.firedElems.add(f.elem);
+      return result;
+    }
+    focus(_c) {
+    }
+    setHighlight(on) {
+      const candidates = [...this.found.values()];
+      if (on) this.hm.highlight(candidates);
+      else this.hm.clearHighlight(candidates);
+    }
+    destroy() {
+      this.hm.destroy();
+      this.clear();
+    }
+    clear() {
+      this.hm.destroy();
+      this.found.clear();
+    }
+  };
+  function toView([key, c]) {
+    return {
+      key,
+      score: c.score,
+      reasons: c.reasons,
+      getRect: () => {
+        if (!c.elem.isConnected) return null;
+        const off = c.frameOffset();
+        if (!off) return null;
+        const r = c.elem.getBoundingClientRect();
+        return {
+          x: r.x + off.x,
+          y: r.y + off.y,
+          width: r.width,
+          height: r.height
+        };
+      }
+    };
+  }
+
   // src/ui/common.ts
   var RETICLE_ICON = `<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="9" /><circle cx="16" cy="16" r="4" /><line x1="16" y1="2" x2="16" y2="12" stroke-linecap="round"/><line x1="16" y1="20" x2="16" y2="30" stroke-linecap="round"/><line x1="2" y1="16" x2="12" y2="16" stroke-linecap="round"/><line x1="20" y1="16" x2="30" y2="16" stroke-linecap="round"/></svg>`;
 
@@ -975,63 +1105,73 @@
     }
   };
 
-  // src/app/closeCandidatesManager.ts
-  var CloseCandidatesManager = class {
+  // src/app/CandidatesManager.ts
+  var CandidatesManager = class {
+    provider;
     candidates = null;
     focusedIdx = 0;
-    onClearCandidates = null;
-    onAfterRefresh = null;
     onSetFocus = null;
-    constructor({
-      refreshOnInit = false,
-      onClearCandidates,
-      onAfterRefresh,
-      onSetFocus: onChangeFocus
+    refreshing = null;
+    constructor(provider, {
+      onSetFocus
     } = {}) {
-      this.onClearCandidates = onClearCandidates ?? null;
-      this.onAfterRefresh = onAfterRefresh ?? null;
-      this.onSetFocus = onChangeFocus ?? null;
-      if (refreshOnInit) this.refreshCandidates();
+      this.provider = provider;
+      this.onSetFocus = onSetFocus ?? null;
     }
-    /*** 検索または候補を更新する
-     * @param shouldExclude 候補を除外する関数。trueを返すと除外される
-     * @return 見つかった候補の数
+    /**
+     *
+     * @param opts
+     * @returns 見つかった候補の数を返す。検索中なら、実行中の検索と同じ結果を返す
      */
-    refreshCandidates(shouldExclude) {
-      this.clearCandidates();
-      const rawList = findCloseCandidatesDeep();
-      const cList = shouldExclude ? rawList.filter((c) => !shouldExclude(c)) : rawList;
-      if (cList.length === 0) return 0;
-      this.candidates = cList;
+    refresh(opts) {
+      return this.refreshing ??= this._refresh(opts).finally(() => {
+        this.refreshing = null;
+      });
+    }
+    async _refresh(opts) {
+      this.clear();
+      const list = await this.provider.fetch(opts);
+      this.candidates = list.sort((a, b) => b.score - a.score);
+      this.provider.setHighlight(false);
       this.focusedIdx = 0;
-      this.onAfterRefresh?.(this.candidates);
-      this.onSetFocus?.(this.focusedCandidate);
+      this.focus(this.focusedCandidate);
       return this.candidates.length;
     }
-    clearCandidates() {
+    focus(c) {
+      this.provider.focus(c);
+      this.onSetFocus?.(c);
+    }
+    clear() {
       if (!this.candidates) return;
-      this.onClearCandidates?.(this.candidates);
+      this.provider.setHighlight(true);
+      this.provider.clear();
+      this.focus(null);
       this.candidates = null;
       this.focusedIdx = 0;
     }
     /*** 現在の候補の中で、次の候補にフォーカスを移す
      * @return フォーカスされた候補、candidatesが空ならnull
      */
-    setFocusToNextCandidate() {
+    next() {
       if (!this.candidates) return null;
       const lastIdx = this.candidates.length - 1;
       const nextIdx = this.focusedIdx + 1;
       this.focusedIdx = nextIdx > lastIdx ? 0 : nextIdx;
+      this.provider.focus(this.focusedCandidate);
       this.onSetFocus?.(this.focusedCandidate);
       return this.focusedCandidate;
     }
-    setFocusToPrevCandidate() {
+    prev() {
       if (!this.candidates) return null;
       const lastIdx = this.candidates.length - 1;
       const prevIdx = this.focusedIdx - 1;
       this.focusedIdx = prevIdx < 0 ? lastIdx : prevIdx;
+      this.provider.focus(this.focusedCandidate);
       this.onSetFocus?.(this.focusedCandidate);
       return this.focusedCandidate;
+    }
+    fire(c) {
+      return this.provider.fire(c);
     }
     get focusedCandidate() {
       return this.candidates?.[this.focusedIdx] ?? null;
@@ -1044,65 +1184,6 @@
     }
     get hasCandidates() {
       return this.candidates !== null && this.candidates.length > 0;
-    }
-  };
-
-  // src/app/candidate-marker.css
-  var candidate_marker_default = ".close-sniper-candidate{outline:4px solid #f0cc00!important;outline-offset:2px!important;box-shadow:0 0 0 10px #000!important}\n";
-
-  // src/app/highlightManager.ts
-  var HighlightManager = class {
-    // 最後のdestroyの全数調査で確実にremoveするために、weakmapではなく普通のmapで保持する。
-    styleInjectedDocMap = /* @__PURE__ */ new Map();
-    HIGHLIGHT_CLASS = "close-sniper-candidate";
-    constructor() {
-    }
-    highlight(c) {
-      this.refreshStyleInjectedDocs();
-      if (Array.isArray(c)) {
-        c.forEach((c2) => this.highlightSingle(c2));
-      } else {
-        this.highlightSingle(c);
-      }
-    }
-    highlightSingle(c) {
-      const doc = c.elem.ownerDocument;
-      this.injectStyles(doc);
-      c.elem.classList.add(this.HIGHLIGHT_CLASS);
-    }
-    clearHighlight(c) {
-      if (Array.isArray(c)) {
-        c.forEach((c2) => {
-          c2.elem.classList.remove(this.HIGHLIGHT_CLASS);
-        });
-      } else {
-        c.elem.classList.remove(this.HIGHLIGHT_CLASS);
-      }
-    }
-    destroy() {
-      this.styleInjectedDocMap.forEach((style) => style.remove());
-      this.styleInjectedDocMap.clear();
-    }
-    injectStyles(doc = document) {
-      const existing = this.styleInjectedDocMap.get(doc);
-      if (existing?.isConnected) return;
-      const container = doc.head ?? doc.documentElement ?? doc.body;
-      if (!container) return;
-      const style = doc.createElement("style");
-      style.textContent = candidate_marker_default;
-      container.appendChild(style);
-      this.styleInjectedDocMap.set(doc, style);
-    }
-    /**
-     * WeakMapではないので、定期的に破棄されたやつがいないか確認してクリーンに保つ
-     */
-    refreshStyleInjectedDocs() {
-      for (const [doc, style] of this.styleInjectedDocMap) {
-        if (!style.isConnected || !doc.defaultView) {
-          style.remove();
-          this.styleInjectedDocMap.delete(doc);
-        }
-      }
     }
   };
 
@@ -1132,15 +1213,10 @@
     }
     /** 要素の中心を、トップのビューポート座標で返す（iframeの入れ子にも対応） */
     elemCenter(c) {
-      const elem = c.elem;
-      if (!elem.isConnected) return null;
-      const r = elem.getBoundingClientRect();
-      let x = r.left + r.width / 2;
-      let y = r.top + r.height / 2;
-      const offset = c.frameOffset();
-      if (!offset) return null;
-      x += offset.x;
-      y += offset.y;
+      const r = c.getRect();
+      if (!r) return null;
+      let x = r.x + r.width / 2;
+      let y = r.y + r.height / 2;
       return { x, y };
     }
     /** 要素の位置を追跡し、照準を更新する
@@ -1170,33 +1246,23 @@
     }
   };
 
-  // src/app/CloseSniperLite.ts
-  var CloseSniperLite = class {
+  // src/app/CloseSniper.ts
+  var CloseSniper = class {
     uiHost;
     mm;
     rm;
     // rmの処理はすべてccmのハンドラ内で行うようにする
-    hm;
-    ccm;
     km;
-    firedElems = /* @__PURE__ */ new WeakSet();
+    cm;
     onDestroy;
     // 二重終了防止フラグ
     destroyed = false;
-    constructor({ onDestroy: onDestroy2 } = {}) {
+    constructor({ provider, onDestroy: onDestroy2 }) {
       this.onDestroy = onDestroy2 ?? (() => {
       });
       this.uiHost = createUiHost();
       this.rm = new ReticleManager();
-      this.hm = new HighlightManager();
-      this.ccm = new CloseCandidatesManager({
-        refreshOnInit: false,
-        // 以下のハンドラはアロー関数でないとthisの対象がCloseSniperにならないので注意
-        onAfterRefresh: (candidates) => this.hm.highlight(candidates),
-        onClearCandidates: (candidates) => {
-          this.hm.clearHighlight(candidates);
-          this.rm.clear();
-        },
+      this.cm = new CandidatesManager(provider, {
         onSetFocus: (candidate) => {
           if (candidate) {
             this.rm.setTarget(candidate, this.uiHost.root);
@@ -1252,36 +1318,25 @@
      * ページ内の候補を検索する
      * @returns 候補が見つかった場合はtrue、見つからなかった場合はfalse
      */
-    searchCandidates() {
-      this.ccm.refreshCandidates();
-      this.firedElems = /* @__PURE__ */ new WeakSet();
-      if (this.ccm.hasCandidates) {
-        popToast({
-          root: this.uiHost.root,
-          msg: `\u5019\u88DC\u3092 ${this.ccm.candidateCount}\u4EF6 \u898B\u3064\u3051\u307E\u3057\u305F`
-        });
-        console.table(
-          this.ccm.allCandidates?.map((c) => ({
-            tag: c.elem.tagName,
-            score: c.score,
-            reason: c.reasons.join(", "),
-            elem: c.elem,
-            text: c.elem.innerText
-          }))
-        );
-        return true;
-      }
+    async searchCandidates() {
+      const found = await this.cm.refresh();
       popToast({
         root: this.uiHost.root,
-        msg: "\u5019\u88DC\u304C\u898B\u3064\u304B\u308A\u307E\u305B\u3093\u3067\u3057\u305F"
+        msg: found > 0 ? `\u5019\u88DC\u3092 ${found}\u4EF6 \u898B\u3064\u3051\u307E\u3057\u305F` : "\u5019\u88DC\u304C\u898B\u3064\u304B\u308A\u307E\u305B\u3093\u3067\u3057\u305F"
       });
-      return false;
+      console.table(
+        this.cm.allCandidates?.map((c) => ({
+          score: c.score,
+          reason: c.reasons.join(", ")
+        }))
+      );
+      return found > 0;
     }
     nextCandidate() {
-      this.ccm.setFocusToNextCandidate();
+      this.cm.next();
     }
     prevCandidate() {
-      this.ccm.setFocusToPrevCandidate();
+      this.cm.prev();
     }
     readyAndAim() {
       const shouldOpen = this.searchCandidates();
@@ -1290,18 +1345,16 @@
       this.mm.open();
     }
     standDown() {
-      this.ccm.clearCandidates();
+      this.cm.clear();
       this.rm.clear();
       this.km.deactivate();
       this.mm.close();
     }
-    fire() {
-      const candidates = this.ccm.focusedCandidate;
-      if (candidates) {
-        fire(candidates.elem);
-        this.firedElems.add(candidates.elem);
-      }
-      if (this.ccm.refreshCandidates((c) => this.firedElems.has(c.elem)) > 0)
+    async fire() {
+      const candidates = this.cm.focusedCandidate;
+      if (!candidates) return;
+      await this.cm.fire(candidates);
+      if (await this.cm.refresh({ excludeFired: true }).then((count) => count > 0))
         return;
       this.standDown();
       popToast({
@@ -1314,9 +1367,8 @@
       this.destroyed = true;
       this.mm.destroy();
       this.rm.clear();
-      this.ccm.clearCandidates();
+      this.cm.clear();
       this.km.destroy();
-      this.hm.destroy();
       this.uiHost.destroy();
       this.onDestroy();
     }
@@ -1331,6 +1383,9 @@
   if (instance) {
     instance.destroy();
   } else {
-    window[KEY] = new CloseSniperLite({ onDestroy });
+    window[KEY] = new CloseSniper({
+      provider: new LocalCandidateProvider(),
+      onDestroy
+    });
   }
 })();

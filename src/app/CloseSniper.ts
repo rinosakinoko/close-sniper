@@ -1,47 +1,36 @@
-import { fire } from "./../core/index.js";
-
 import {
   createUiHost,
   popToast,
   MenuManager,
   KeyboardManager,
 } from "./../ui/index.js";
-
-import { CloseCandidatesManager } from "./closeCandidatesManager.js";
-import { HighlightManager } from "./highlightManager.js";
+import { CandidatesManager } from "./CandidatesManager.js";
+import type { CandidatesProvider } from "./CandidatesProvider.js";
 
 import { ReticleManager } from "./reticleManager.js";
 
 export type CloseSniperOptions = {
+  provider: CandidatesProvider;
   onDestroy?: () => void;
 };
 export class CloseSniper {
   private readonly uiHost;
   private readonly mm: MenuManager;
   private readonly rm: ReticleManager; // rmの処理はすべてccmのハンドラ内で行うようにする
-  private readonly hm: HighlightManager;
-  private readonly ccm: CloseCandidatesManager;
   private readonly km: KeyboardManager;
-  private firedElems: WeakSet<Element> = new WeakSet();
+  private readonly cm: CandidatesManager;
   private readonly onDestroy: () => void;
 
   // 二重終了防止フラグ
   private destroyed = false;
 
-  constructor({ onDestroy }: CloseSniperOptions = {}) {
+  constructor({ provider, onDestroy }: CloseSniperOptions) {
     this.onDestroy = onDestroy ?? (() => {});
 
     this.uiHost = createUiHost();
     this.rm = new ReticleManager();
-    this.hm = new HighlightManager();
-    this.ccm = new CloseCandidatesManager({
-      refreshOnInit: false,
-      // 以下のハンドラはアロー関数でないとthisの対象がCloseSniperにならないので注意
-      onAfterRefresh: (candidates) => this.hm.highlight(candidates),
-      onClearCandidates: (candidates) => {
-        this.hm.clearHighlight(candidates);
-        this.rm.clear();
-      },
+
+    this.cm = new CandidatesManager(provider, {
       onSetFocus: (candidate) => {
         if (candidate) {
           this.rm.setTarget(candidate, this.uiHost.root);
@@ -101,38 +90,30 @@ export class CloseSniper {
    * ページ内の候補を検索する
    * @returns 候補が見つかった場合はtrue、見つからなかった場合はfalse
    */
-  private searchCandidates(): boolean {
-    this.ccm.refreshCandidates(); // 新規に開くときはフィルターなし
-    this.firedElems = new WeakSet(); // 毎回リセット
-    if (this.ccm.hasCandidates) {
-      popToast({
-        root: this.uiHost.root,
-        msg: `候補を ${this.ccm.candidateCount}件 見つけました`,
-      });
-      console.table(
-        this.ccm.allCandidates?.map((c) => ({
-          tag: c.elem.tagName,
-          score: c.score,
-          reason: c.reasons.join(", "),
-          elem: c.elem,
-          text: (c.elem as HTMLElement).innerText,
-        })),
-      );
-      return true;
-    }
+  private async searchCandidates(): Promise<boolean> {
+    const found = await this.cm.refresh();
     popToast({
       root: this.uiHost.root,
-      msg: "候補が見つかりませんでした",
+      msg:
+        found > 0
+          ? `候補を ${found}件 見つけました`
+          : "候補が見つかりませんでした",
     });
-    return false;
+    console.table(
+      this.cm.allCandidates?.map((c) => ({
+        score: c.score,
+        reason: c.reasons.join(", "),
+      })),
+    );
+    return found > 0;
   }
 
   private nextCandidate(): void {
-    this.ccm.setFocusToNextCandidate();
+    this.cm.next();
   }
 
   private prevCandidate(): void {
-    this.ccm.setFocusToPrevCandidate();
+    this.cm.prev();
   }
 
   private readyAndAim() {
@@ -142,20 +123,19 @@ export class CloseSniper {
     this.mm.open();
   }
   private standDown() {
-    this.ccm.clearCandidates();
+    this.cm.clear();
     this.rm.clear();
     this.km.deactivate();
     this.mm.close();
   }
-  private fire() {
-    const candidates = this.ccm.focusedCandidate;
-    if (candidates) {
-      fire(candidates.elem);
-      this.firedElems.add(candidates.elem);
-    }
-    if (this.ccm.refreshCandidates((c) => this.firedElems.has(c.elem)) > 0)
+  private async fire() {
+    const candidates = this.cm.focusedCandidate;
+    if (!candidates) return;
+    await this.cm.fire(candidates);
+    if (
+      await this.cm.refresh({ excludeFired: true }).then((count) => count > 0)
+    )
       return;
-
     this.standDown();
     popToast({
       root: this.uiHost.root,
@@ -168,9 +148,8 @@ export class CloseSniper {
     this.destroyed = true;
     this.mm.destroy();
     this.rm.clear();
-    this.ccm.clearCandidates();
+    this.cm.clear();
     this.km.destroy();
-    this.hm.destroy();
     this.uiHost.destroy();
     this.onDestroy();
   }

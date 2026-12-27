@@ -1,5 +1,5 @@
 import { createReticle, type Reticle } from "./../ui/reticle.js";
-import type { PositionedCandidate } from "./../core/findCloseCandidates/types.js";
+import type { CandidateView } from "./CandidatesManager.js";
 
 export class ReticleManager {
   private reticle: Reticle | null = null;
@@ -8,7 +8,7 @@ export class ReticleManager {
   private stopTracking: (() => void) | null = null;
 
   //** すでに存在する照準を破棄し、新しい照準を生成する */
-  setTarget(c: PositionedCandidate, root: ShadowRoot) {
+  setTarget(c: CandidateView, root: ShadowRoot) {
     this.clear();
     const pos = this.elemCenter(c);
     if (!pos) return;
@@ -30,17 +30,11 @@ export class ReticleManager {
   }
 
   /** 要素の中心を、トップのビューポート座標で返す（iframeの入れ子にも対応） */
-  private elemCenter(c: PositionedCandidate): { x: number; y: number } | null {
-    const elem = c.elem;
-    if (!elem.isConnected) return null;
-    const r = elem.getBoundingClientRect();
-    let x = r.left + r.width / 2;
-    let y = r.top + r.height / 2;
-
-    const offset = c.frameOffset();
-    if (!offset) return null;
-    x += offset.x;
-    y += offset.y;
+  private elemCenter(c: CandidateView): { x: number; y: number } | null {
+    const r = c.getRect();
+    if (!r) return null;
+    let x = r.x + r.width / 2;
+    let y = r.y + r.height / 2;
     return { x, y };
   }
 
@@ -48,7 +42,7 @@ export class ReticleManager {
    * 現状照準は1つしかないので、毎フレーム更新しても問題ないという判断。
    * @param c - 追跡する要素
    */
-  private startTracking(c: PositionedCandidate) {
+  private startTracking(c: CandidateView) {
     if (this.isTracking || this.rafId !== null) return; // すでにトラッキング中なら何もしない
 
     const update = () => {

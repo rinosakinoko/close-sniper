@@ -1,3 +1,4 @@
+import { LocalCandidateProvider } from "../app/CandidatesProvider.js";
 import { CloseSniper } from "../app/CloseSniper.js";
 
 declare global {
@@ -15,5 +16,8 @@ const onDestroy = () => {
 if (instance) {
   instance.destroy();
 } else {
-  window[KEY] = new CloseSniper({ onDestroy });
+  window[KEY] = new CloseSniper({
+    provider: new LocalCandidateProvider(),
+    onDestroy,
+  });
 }
