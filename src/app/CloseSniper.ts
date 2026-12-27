@@ -92,6 +92,7 @@ export class CloseSniper {
    */
   private async searchCandidates(): Promise<boolean> {
     const found = await this.cm.refresh();
+    if (found === null) return false; // 途中でキャンセルされた場合はfalseを返す
     popToast({
       root: this.uiHost.root,
       msg:
@@ -116,8 +117,8 @@ export class CloseSniper {
     this.cm.prev();
   }
 
-  private readyAndAim() {
-    const shouldOpen = this.searchCandidates();
+  private async readyAndAim() {
+    const shouldOpen = await this.searchCandidates();
     if (!shouldOpen) return;
     this.km.activate();
     this.mm.open();
@@ -132,10 +133,9 @@ export class CloseSniper {
     const candidates = this.cm.focusedCandidate;
     if (!candidates) return;
     await this.cm.fire(candidates);
-    if (
-      await this.cm.refresh({ excludeFired: true }).then((count) => count > 0)
-    )
-      return;
+    const count = await this.cm.refresh({ excludeFired: true });
+    if (count === null) return; // 途中でキャンセルされた場合は何もしない
+    if (count > 0) return; // まだ候補が残っている場合は何もしない
     this.standDown();
     popToast({
       root: this.uiHost.root,
@@ -148,7 +148,7 @@ export class CloseSniper {
     this.destroyed = true;
     this.mm.destroy();
     this.rm.clear();
-    this.cm.clear();
+    this.cm.destroy();
     this.km.destroy();
     this.uiHost.destroy();
     this.onDestroy();

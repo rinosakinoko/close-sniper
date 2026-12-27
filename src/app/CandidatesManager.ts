@@ -23,7 +23,8 @@ export class CandidatesManager {
   private candidates: CandidateView[] | null = null;
   private focusedIdx = 0;
   private onSetFocus: ((candidate: CandidateView | null) => void) | null = null;
-  private refreshing: Promise<number> | null = null;
+  private refreshing: Promise<number | null> | null = null;
+  private generation = 0; // 検索の世代。検索中に古い検索が終わった場合は無視するために使う
 
   constructor(
     provider: CandidatesProvider,
@@ -39,20 +40,27 @@ export class CandidatesManager {
   /**
    *
    * @param opts
-   * @returns 見つかった候補の数を返す。検索中なら、実行中の検索と同じ結果を返す
+   * @returns 見つかった候補の数を返す。検索中なら、実行中の検索と同じ結果を返す。取り消されたときはnullを返す
    */
-  refresh(opts?: { excludeFired?: boolean }): Promise<number> {
+  refresh(opts?: { excludeFired?: boolean }): Promise<number | null> {
     // すでに検索中なら、検索中のPromiseを返す。検索前なら、検索を開始してPromiseを返す
-    return (this.refreshing ??= this._refresh(opts).finally(() => {
-      this.refreshing = null; // 検索が終了したら、refreshingをnullに戻す
-    }));
+    if (this.refreshing) return this.refreshing;
+    const p = this._refresh(opts).finally(() => {
+      if (this.refreshing === p) this.refreshing = null; // 検索が終了したときに自分自身のものだったら破棄する。this.refreshing === pで自分が取り消し済みでないかを確認してから消している。ここがfalseなら自分は取り消されているので何もしない
+    });
+    this.refreshing = p;
+    return p;
   }
 
-  private async _refresh(opts?: { excludeFired?: boolean }): Promise<number> {
+  private async _refresh(opts?: {
+    excludeFired?: boolean;
+  }): Promise<number | null> {
     this.clear();
+    const gen = ++this.generation; // 検索の世代を更新
     const list = await this.provider.fetch(opts);
+    if (gen !== this.generation) return null; // awaitの途中でclearされたので結果を捨てる
     this.candidates = list.sort((a, b) => b.score - a.score);
-    this.provider.setHighlight(false);
+    this.provider.setHighlight(true);
     this.focusedIdx = 0;
     this.focus(this.focusedCandidate);
     return this.candidates.length;
@@ -63,10 +71,12 @@ export class CandidatesManager {
     this.onSetFocus?.(c); // CloseSniper が照準を移す
   }
 
+  /** 検索結果を破棄する。検索中のPromiseがあれば取り消す */
   clear() {
+    this.generation++; // 検索の世代を更新して、途中で終わった検索結果を無効化する
+    this.refreshing = null; // 検索中のPromiseを破棄する
+    this.provider.clear(); // 検索中の取り消しも Provider に伝える
     if (!this.candidates) return;
-    this.provider.setHighlight(true);
-    this.provider.clear();
     this.focus(null);
     this.candidates = null;
     this.focusedIdx = 0;
@@ -117,5 +127,10 @@ export class CandidatesManager {
 
   get hasCandidates(): boolean {
     return this.candidates !== null && this.candidates.length > 0;
+  }
+
+  destroy() {
+    this.clear();
+    this.provider.destroy();
   }
 }

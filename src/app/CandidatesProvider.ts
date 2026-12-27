@@ -63,12 +63,12 @@ export class LocalCandidateProvider implements CandidatesProvider {
   }
 
   destroy() {
-    this.hm.destroy();
     this.clear();
+    this.hm.destroy();
   }
 
   clear() {
-    this.hm.destroy();
+    this.setHighlight(false);
     this.found.clear();
   }
 }

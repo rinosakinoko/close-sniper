@@ -559,11 +559,11 @@
       else this.hm.clearHighlight(candidates);
     }
     destroy() {
-      this.hm.destroy();
       this.clear();
+      this.hm.destroy();
     }
     clear() {
-      this.hm.destroy();
+      this.setHighlight(false);
       this.found.clear();
     }
   };
@@ -1112,6 +1112,8 @@
     focusedIdx = 0;
     onSetFocus = null;
     refreshing = null;
+    generation = 0;
+    // 検索の世代。検索中に古い検索が終わった場合は無視するために使う
     constructor(provider, {
       onSetFocus
     } = {}) {
@@ -1121,18 +1123,23 @@
     /**
      *
      * @param opts
-     * @returns 見つかった候補の数を返す。検索中なら、実行中の検索と同じ結果を返す
+     * @returns 見つかった候補の数を返す。検索中なら、実行中の検索と同じ結果を返す。取り消されたときはnullを返す
      */
     refresh(opts) {
-      return this.refreshing ??= this._refresh(opts).finally(() => {
-        this.refreshing = null;
+      if (this.refreshing) return this.refreshing;
+      const p = this._refresh(opts).finally(() => {
+        if (this.refreshing === p) this.refreshing = null;
       });
+      this.refreshing = p;
+      return p;
     }
     async _refresh(opts) {
       this.clear();
+      const gen = ++this.generation;
       const list = await this.provider.fetch(opts);
+      if (gen !== this.generation) return null;
       this.candidates = list.sort((a, b) => b.score - a.score);
-      this.provider.setHighlight(false);
+      this.provider.setHighlight(true);
       this.focusedIdx = 0;
       this.focus(this.focusedCandidate);
       return this.candidates.length;
@@ -1141,10 +1148,12 @@
       this.provider.focus(c);
       this.onSetFocus?.(c);
     }
+    /** 検索結果を破棄する。検索中のPromiseがあれば取り消す */
     clear() {
-      if (!this.candidates) return;
-      this.provider.setHighlight(true);
+      this.generation++;
+      this.refreshing = null;
       this.provider.clear();
+      if (!this.candidates) return;
       this.focus(null);
       this.candidates = null;
       this.focusedIdx = 0;
@@ -1184,6 +1193,10 @@
     }
     get hasCandidates() {
       return this.candidates !== null && this.candidates.length > 0;
+    }
+    destroy() {
+      this.clear();
+      this.provider.destroy();
     }
   };
 
@@ -1320,6 +1333,7 @@
      */
     async searchCandidates() {
       const found = await this.cm.refresh();
+      if (found === null) return false;
       popToast({
         root: this.uiHost.root,
         msg: found > 0 ? `\u5019\u88DC\u3092 ${found}\u4EF6 \u898B\u3064\u3051\u307E\u3057\u305F` : "\u5019\u88DC\u304C\u898B\u3064\u304B\u308A\u307E\u305B\u3093\u3067\u3057\u305F"
@@ -1338,8 +1352,8 @@
     prevCandidate() {
       this.cm.prev();
     }
-    readyAndAim() {
-      const shouldOpen = this.searchCandidates();
+    async readyAndAim() {
+      const shouldOpen = await this.searchCandidates();
       if (!shouldOpen) return;
       this.km.activate();
       this.mm.open();
@@ -1354,8 +1368,9 @@
       const candidates = this.cm.focusedCandidate;
       if (!candidates) return;
       await this.cm.fire(candidates);
-      if (await this.cm.refresh({ excludeFired: true }).then((count) => count > 0))
-        return;
+      const count = await this.cm.refresh({ excludeFired: true });
+      if (count === null) return;
+      if (count > 0) return;
       this.standDown();
       popToast({
         root: this.uiHost.root,
@@ -1367,7 +1382,7 @@
       this.destroyed = true;
       this.mm.destroy();
       this.rm.clear();
-      this.cm.clear();
+      this.cm.destroy();
       this.km.destroy();
       this.uiHost.destroy();
       this.onDestroy();
