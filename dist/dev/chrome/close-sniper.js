@@ -989,9 +989,22 @@
   // src/ui/host.ts
   var MAX_Z = 2147483647;
   function createUiHost() {
+    const HOST_STYLE = [
+      "position: fixed",
+      "inset: 0",
+      "width: 100%",
+      "height: 100%",
+      "margin: 0",
+      "padding: 0",
+      "border: none",
+      "background: transparent",
+      "overflow: visible",
+      `z-index: ${MAX_Z}`,
+      "pointer-events: none"
+    ].join(";");
     const host = document.createElement("div");
     host.setAttribute("data-close-sniper", "");
-    host.style.cssText = `position:fixed; inset:0; z-index:${MAX_Z}; pointer-events:none;`;
+    host.style.cssText = HOST_STYLE;
     const root = host.attachShadow({ mode: "open" });
     document.documentElement.appendChild(host);
     let usePopover = typeof host.showPopover === "function";
