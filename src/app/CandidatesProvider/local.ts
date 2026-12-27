@@ -16,7 +16,6 @@ export class LocalCandidateProvider implements CandidateProvider {
     CandidateView[]
   > {
     const list = [...this.store.search(excludeFired)].map(toView);
-    this.store.setHighlight(true);
     return Promise.resolve(list);
   }
 

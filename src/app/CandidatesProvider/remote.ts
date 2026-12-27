@@ -46,6 +46,9 @@ export class RemoteCandidateProvider implements CandidateProvider {
         if (!this.collecting) return; // 締め切り後に届いたものは捨てる ならびかえ後に候補が増えて選択がずれるのを防ぐため
         const extras = (r as LocalCandidatesReport).extras;
         r.candidates.forEach((c, i) => this.addEntry(c, extras[i]));
+
+
+        
         break;
       }
       case "rect-update": {
