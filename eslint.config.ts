@@ -25,6 +25,19 @@ export default defineConfig([
     rules: {
       "@typescript-eslint/no-floating-promises": "warn",
       "@typescript-eslint/no-explicit-any": "warn",
+      "@typescript-eslint/no-unused-vars": [
+        "error", // 警告にしたい場合は "warn"
+        {
+          // 関数の引数（_req, _unused など）を無視
+          argsIgnorePattern: "^_",
+          // 通常の変数（const _unused = ...）を無視
+          varsIgnorePattern: "^_",
+          // 分割代入で残りを捨てる場合（const { a, ..._rest } = obj）を無視
+          ignoreRestSiblings: true,
+          // catch( _e ) などのエラー変数を無視
+          caughtErrorsIgnorePattern: "^_",
+        },
+      ],
     },
   },
 

@@ -17,6 +17,10 @@ export interface CandidatesProvider {
 }
 
 type CandidatesMap = Map<string, PositionedCandidate>;
+
+/**
+ * Local版なので偽造Promiseを返す
+ */
 export class LocalCandidateProvider implements CandidatesProvider {
   private readonly hm = new HighlightManager();
   private found: CandidatesMap = new Map(); // 探した部品
@@ -24,7 +28,7 @@ export class LocalCandidateProvider implements CandidatesProvider {
 
   constructor() {}
 
-  async fetch({ excludeFired }: { excludeFired?: boolean } = {}): Promise<
+  fetch({ excludeFired }: { excludeFired?: boolean } = {}): Promise<
     CandidateView[]
   > {
     if (!excludeFired) this.firedElems = new WeakSet(); // 新しい検索ならリセット
@@ -39,17 +43,17 @@ export class LocalCandidateProvider implements CandidatesProvider {
     }
 
     // [...this.found.entries().map(toView)]は新しい書き方なのでiOS対応のためにArray.fromを使う
-    return Array.from(this.found, toView);
+    return Promise.resolve(Array.from(this.found, toView));
   }
 
-  async fire(c: CandidateView) {
+  fire(c: CandidateView) {
     const f = this.found.get(c.key);
     if (!f) {
-      return false;
+      return Promise.resolve(false);
     }
     const result = fire(f.elem);
     if (result) this.firedElems.add(f.elem);
-    return result;
+    return Promise.resolve(result);
   }
 
   focus(_c: CandidateView | null) {

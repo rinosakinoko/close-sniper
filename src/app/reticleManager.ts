@@ -33,8 +33,8 @@ export class ReticleManager {
   private elemCenter(c: CandidateView): { x: number; y: number } | null {
     const r = c.getRect();
     if (!r) return null;
-    let x = r.x + r.width / 2;
-    let y = r.y + r.height / 2;
+    const x = r.x + r.width / 2;
+    const y = r.y + r.height / 2;
     return { x, y };
   }
 

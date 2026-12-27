@@ -41,7 +41,7 @@ export class CloseSniper {
     });
     this.km = new KeyboardManager({
       isActivateKey: (e) => e.altKey && e.shiftKey && e.code === "KeyX", // Alt+Shift+X
-      onActivateKey: () => this.readyAndAim(),
+      onActivateKey: () => void this.readyAndAim(),
       onDeactivateKey: () => this.standDown(),
       keyMap: {
         ArrowRight: () => this.nextCandidate(),
@@ -52,9 +52,9 @@ export class CloseSniper {
         KeyH: () => this.prevCandidate(),
         KeyK: () => this.prevCandidate(),
         KeyJ: () => this.nextCandidate(),
-        Enter: () => this.fire(),
-        NumpadEnter: () => this.fire(),
-        Space: () => this.fire(),
+        Enter: () => void this.fire(),
+        NumpadEnter: () => void this.fire(),
+        Space: () => void this.fire(),
       },
     });
 
@@ -73,7 +73,7 @@ export class CloseSniper {
         {
           text: "FIRE!",
           className: "action-btn-fire",
-          onClick: () => this.fire(),
+          onClick: () => void this.fire(),
         },
         {
           text: "next",
@@ -83,7 +83,7 @@ export class CloseSniper {
       ],
     });
 
-    this.readyAndAim();
+    void this.readyAndAim();
   }
 
   /**
@@ -118,7 +118,7 @@ export class CloseSniper {
   }
 
   private async readyAndAim() {
-    const shouldOpen = this.searchCandidates();
+    const shouldOpen = await this.searchCandidates();
     if (!shouldOpen) return;
     this.km.activate();
     this.mm.open();
