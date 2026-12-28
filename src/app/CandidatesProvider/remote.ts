@@ -1,10 +1,10 @@
 import type {
   AgentId,
   CandidateId,
-  CandidateInfo,
+  CandidateInfoFinal,
   Downlink,
+  FinalReport,
   RectData,
-  Report,
   RequestId,
   SessionId,
   Unsubscribe,
@@ -39,16 +39,13 @@ export class RemoteCandidateProvider implements CandidateProvider {
   }
 
   // ── 受け取り:種類ごとに振り分ける ──
-  private readonly onReport = (r: Report) => {
+  private readonly onReport = (r: FinalReport) => {
     if (r.sessionId !== this.sessionId) return; // 古い検索の報告は捨てる
     switch (r.type) {
       case "candidates": {
         if (!this.collecting) return; // 締め切り後に届いたものは捨てる ならびかえ後に候補が増えて選択がずれるのを防ぐため
-        const extras = (r as LocalCandidatesReport).extras;
-        r.candidates.forEach((c, i) => this.addEntry(c, extras[i]));
+        r.candidates.forEach((c) => this.addEntry(c));
 
-
-        
         break;
       }
       case "rect-update": {
@@ -133,13 +130,13 @@ export class RemoteCandidateProvider implements CandidateProvider {
     });
   }
 
-  private addEntry(c: CandidateInfo, extra: LocalCandidateExtra) {
+  private addEntry(c: CandidateInfoFinal) {
     this.entries.set(c.candidateId, {
       agentId: c.agentId,
       candidateId: c.candidateId,
       score: c.score,
       reasons: c.reasons ?? [],
-      getRect: extra.getRect, // トップのFrameAgentが作ったリアルタイムで更新し直せる関数
+      getRect: c.getRect, // トップのFrameAgentが作ったリアルタイムで更新し直せる関数
     });
   }
   clear() {
@@ -175,10 +172,3 @@ function remoteEntryToView([key, e]: [string, RemoteEntry]): CandidateView {
     },
   };
 }
-// LocalLink を通るときだけ付く情報(postMessage には載せない)
-export type LocalCandidateExtra = { getRect: () => RectData | null };
-
-// トップの FrameAgent → RemoteCandidateProvider
-type LocalCandidatesReport = Extract<Report, { type: "candidates" }> & {
-  extras: LocalCandidateExtra[]; // candidates と同じ順番
-};

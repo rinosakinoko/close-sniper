@@ -1,4 +1,3 @@
-// src/transport/protocol.ts
 // Controller と FrameAgent、FrameAgent 同士のやり取りで使う型の定義。
 // 命令(Command)は上から下へ、報告(Report)は下から上へ流れる。
 
@@ -36,7 +35,7 @@ export interface RectData {
 // 報告に載せる候補の情報
 // ───────────────────────────────────────────
 
-export interface CandidateInfo {
+export interface CandidateInfoInterm {
   agentId: AgentId;
   candidateId: CandidateId;
   score: number;
@@ -48,6 +47,11 @@ export interface CandidateInfo {
   adjustedRect: RectData;
   /** デバッグ用。本番では送らなくてよい */
   reasons?: string[];
+}
+
+export interface CandidateInfoFinal extends CandidateInfoInterm {
+  /** この候補の DOMRect を返す関数。中継する FrameAgent が iframe の位置(frameOffset)を足してから上へ送るので、Controller に届いた時点でトップ基準になっている */
+  getRect: () => RectData | null;
 }
 
 // ───────────────────────────────────────────
@@ -90,13 +94,13 @@ export type ClickFailureReason =
   | "fire-failed" // クリック命令は届いたが、fire() が false を返した
   | "not-found"; // そのIDの候補を知らない
 
-export type Report =
+export type Report<C extends CandidateInfoInterm | CandidateInfoFinal> =
   /** 見つけた候補の一覧。中継されるたびに rect が上のフレーム基準に直される */
   | {
       type: "candidates";
       sessionId: SessionId;
       agentId: AgentId;
-      candidates: CandidateInfo[];
+      candidates: C[];
     }
   /** 候補の矩形が更新されたことを報告 */
   | {
@@ -120,7 +124,8 @@ export type Report =
       ok: false;
       reason: ClickFailureReason;
     };
-
+export type FinalReport = Report<CandidateInfoFinal>;
+export type InterimReport = Report<CandidateInfoInterm>;
 // ───────────────────────────────────────────
 // 接続の両端
 // ───────────────────────────────────────────
@@ -132,7 +137,8 @@ export interface Uplink {
   /** 上から届く命令を受け取る */
   onCommand(cb: (cmd: Command) => void): Unsubscribe;
   /** 上へ報告する */
-  report(r: Report): void;
+  report(r: FinalReport): void;
+  destroy(): void;
 }
 
 /**
@@ -146,7 +152,8 @@ export interface Downlink {
    */
   send(cmd: Command): void;
   /** 下から届く報告を受け取る */
-  onReport(cb: (r: Report) => void): Unsubscribe;
+  onReport(cb: (r: FinalReport) => void): Unsubscribe;
+  destroy(): void;
 }
 
 /** 同じフレームの中で Controller と FrameAgent をつなぐ1本の接続 */
@@ -162,37 +169,36 @@ export interface LinkPair {
 // ───────────────────────────────────────────
 
 /** 自分たちのメッセージかどうかを見分けるための名前空間 */
-export const WIRE_NS = "close-sniper" as const;
+export const WIRE_NAMESPACE = "close-sniper" as const;
 
 /** 形式を変えたら上げる。古い版のスクリプトと混ざっても誤動作しないようにする */
 export const PROTOCOL_VERSION = 1 as const;
 
 export type WireMessage =
   | {
-      ns: typeof WIRE_NS;
-      v: typeof PROTOCOL_VERSION;
+      namespace: typeof WIRE_NAMESPACE;
+      ver: typeof PROTOCOL_VERSION;
       dir: "down";
       cmd: Command;
     }
   | {
-      ns: typeof WIRE_NS;
-      v: typeof PROTOCOL_VERSION;
+      namespace: typeof WIRE_NAMESPACE;
+      ver: typeof PROTOCOL_VERSION;
       dir: "up";
-      report: Report;
+      report: InterimReport; // postMessageでは関数を送れないので
     };
 
 /** 届いたメッセージが自分たちのものか判定する。ページのメッセージは全部ここで弾く */
 export function isWireMessage(data: unknown): data is WireMessage {
   if (typeof data !== "object" || data === null) return false;
 
-  const d = data as Partial<Record<keyof WireMessage, unknown>>;
-  // アクセスして型エラーにならないようにWireMessageのキーは持ってると仮定
-  // JSに直したときに持ってなくてもundefinedになってreturnの条件式がfalseになるので、型安全に判定できる
-
+  if (!("namespace" in data && "ver" in data && "dir" in data)) {
+    return false;
+  }
   return (
-    d.ns === WIRE_NS &&
-    d.v === PROTOCOL_VERSION &&
-    (d.dir === "down" || d.dir === "up")
+    data.namespace === WIRE_NAMESPACE &&
+    data.ver === PROTOCOL_VERSION &&
+    (data.dir === "down" || data.dir === "up")
   );
 }
 
@@ -213,3 +219,10 @@ export function isWireMessage(data: unknown): data is WireMessage {
 //     frameOffset で rect を直してから onReport に流す
 //   - 報告に含まれる agentId と送り元の iframe の対応を覚えておき、
 //     click 命令をその iframe にだけ転送する
+/** LocalLink を通るときだけ付く情報。postMessage には載せない */
+
+/** candidates 報告に extras(candidates と同じ順番)を足したもの */
+
+export type ChildrenLink = Downlink & {
+  destroy(): void;
+};

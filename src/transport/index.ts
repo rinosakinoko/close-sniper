@@ -1,25 +1,19 @@
-import {
-  type AgentId,
-  type CandidateId,
-  type CandidateInfo,
-  type ClickFailureReason,
-  type Command,
-  type Downlink,
-  type LinkPair,
-  PROTOCOL_VERSION,
-  type RectData,
-  type Report,
-} from "./protocol.js";
-
-export { PROTOCOL_VERSION };
+export { PROTOCOL_VERSION } from "./protocol.js";
 export type {
+  InterimReport,
+  FinalReport,
+  CandidateInfoFinal,
+  ChildrenLink,
   AgentId,
   CandidateId,
-  CandidateInfo,
+  CandidateInfoInterm,
   ClickFailureReason,
   Command,
   Downlink,
   LinkPair,
   RectData,
   Report,
-};
+} from "./protocol.js";
+
+export { FrameChildrenLink } from "./frameChildrenLink.js";
+export { FrameParentLink } from "./frameParentLink.js";

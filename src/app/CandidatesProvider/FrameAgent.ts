@@ -1,8 +1,10 @@
+import type { PositionedCandidate } from "../../core/findCloseCandidates/types.js";
 import type {
   CandidateId,
   Command,
   Downlink,
-  Report,
+  FinalReport,
+  RectData,
   SessionId,
   Unsubscribe,
   Uplink,
@@ -17,7 +19,6 @@ export class FrameAgent {
   private readonly unsubscribes: Unsubscribe[] = [];
 
   private sessionId: SessionId | null = null; // null = 検索していない
-  private readonly candidates = new Map<CandidateId, WeakRef<Element>>();
   private readonly store;
 
   constructor(uplink: Uplink, children: Downlink) {
@@ -35,6 +36,8 @@ export class FrameAgent {
     // 自分の処理をしてから、this.#children.send(cmd) で下へ転送する
     switch (cmd.type) {
       case "search-start": {
+        this.stopWatching();
+        this.store.clear(); // 前回の塗りを消す
         this.sessionId = cmd.sessionId;
         const found = this.store.search(cmd.excludeFired);
         this.uplink.report({
@@ -43,21 +46,15 @@ export class FrameAgent {
           agentId: this.agentId,
           candidates: found
             .map(([id, c]) => {
-              const off = c.frameOffset();
-              if (!off) return null;
-              const rect = c.elem.getBoundingClientRect();
-              this.candidates.set(id, new WeakRef(c.elem));
+              const rect = rectOf(c);
+              if (!rect) return null;
               return {
                 agentId: this.agentId,
                 candidateId: id,
                 score: c.score,
-                adjustedRect: {
-                  x: rect.x + off.x,
-                  y: rect.y + off.y,
-                  width: rect.width,
-                  height: rect.height,
-                },
+                adjustedRect: rect,
                 reasons: c.reasons,
+                getRect: () => rectOf(c),
               };
             })
             .filter((c): c is NonNullable<typeof c> => !!c),
@@ -90,7 +87,6 @@ export class FrameAgent {
       case "search-end":
         this.sessionId = null;
         this.store.clear();
-        this.candidates.clear();
         this.stopWatching();
         break;
       case "highlight":
@@ -102,26 +98,27 @@ export class FrameAgent {
         this.stopWatching();
         if (cmd.agentId !== this.agentId || !cmd.candidateId) break; // 自分宛てでなければ止めるだけ
         const c = this.store.get(cmd.candidateId);
-        if (c) this.startWatching(cmd.candidateId, c.elem);
+        if (c) this.startWatching(cmd.candidateId, c);
         break;
       }
     }
     this.children.send(cmd);
   };
 
-  private readonly onChildReport = (r: Report) => {
+  private readonly onChildReport = (r: FinalReport) => {
     // 座標はすでに ChildrenLink が直しているので、そのまま上へ送る
     this.uplink.report(r);
   };
   private watchRaf: number | null = null;
 
-  private startWatching(id: CandidateId, elem: Element) {
+  private startWatching(id: CandidateId, c: PositionedCandidate) {
     let last = "";
     const tick = () => {
-      if (!elem.isConnected) return; // DOMから消えたら止める
+      if (!c.elem.isConnected) return; // DOMから消えたら止める
       const sessionId = this.sessionId;
       if (!sessionId) return;
-      const r = elem.getBoundingClientRect();
+      const r = rectOf(c);
+      if (!r) return;
       const key = `${Math.round(r.x)},${Math.round(r.y)},${Math.round(r.width)},${Math.round(r.height)}`;
       if (key !== last) {
         last = key;
@@ -130,7 +127,7 @@ export class FrameAgent {
           sessionId: sessionId,
           agentId: this.agentId,
           candidateId: id,
-          rect: toRectData(r),
+          rect: r,
         });
       }
       this.watchRaf = requestAnimationFrame(tick);
@@ -145,7 +142,39 @@ export class FrameAgent {
 
   destroy() {
     this.stopWatching();
+    this.store.destroy();
     this.unsubscribes.forEach((off) => off());
-    this.candidates.clear();
   }
 }
+
+/** このフレーム基準の矩形。同一オリジンの子 iframe の中の要素も含めて正しく計算する */
+function rectOf(c: PositionedCandidate): RectData | null {
+  if (!c.elem.isConnected) return null;
+  const off = c.frameOffset();
+  if (!off) return null;
+  const r = c.elem.getBoundingClientRect();
+  return { x: r.x + off.x, y: r.y + off.y, width: r.width, height: r.height };
+}
+
+/*
+FrameAgent 側の対応
+
+Uplink.report が FinalReport を受け取るようになるので、FrameAgent が自分の候補を報告するときも getRect を付ける必要があります。前回の rectOf(c) を使います。
+
+```ts
+candidates: found.flatMap(([id, c]) => {
+  const rect = rectOf(c);
+  if (!rect) return [];
+  return [{
+    agentId: this.agentId,
+    candidateId: id,
+    score: c.score,
+    reasons: c.reasons,
+    adjustedRect: rect,          // 自分基準の数値(親へ送る用)
+    getRect: () => rectOf(c),    // 毎回計算する関数(トップで Provider が使う)
+  }];
+}),
+```
+ちなみに flatMap で空配列を返す書き方にすると、map のあとで null を取り除く filter が不要になります。
+
+*/
