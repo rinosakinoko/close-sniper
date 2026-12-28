@@ -38,7 +38,7 @@ await build({
   outfile: `dist/dev/chrome/${fileName}`,
   plugins: [inlineMinifyCssPlugin],
   banner: {
-    js: generateLicenseHeader("Elite", true),
+    js: generateLicenseHeader("Elite (Chrome Extension)", true),
   },
 });
 fs.writeFileSync(

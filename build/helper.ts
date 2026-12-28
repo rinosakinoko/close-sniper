@@ -9,7 +9,11 @@ import pkg from "../package.json" with { type: "json" };
 export const encodeBookmarklet = (code: string) =>
   "javascript:" + code.replace(/[%\n#"]/g, (c) => encodeURIComponent(c));
 
-export type BuildType = "Lite" | "Elite";
+export type BuildType =
+  | "Lite"
+  | "Elite (Chrome Extension)"
+  | "Elite (iOS Userscripts)"
+  | "Elite Hook (iOS Userscripts)";
 export const generateLicenseHeader = (
   buildType: BuildType,
   isDebug: boolean = false,

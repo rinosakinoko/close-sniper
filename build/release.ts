@@ -45,7 +45,7 @@ await build({
   minifyIdentifiers: false, // 関数名・変数名はそのまま残す
   drop: ["console", "debugger"],
   banner: {
-    js: generateLicenseHeader("Elite"),
+    js: generateLicenseHeader("Elite (Chrome Extension)"),
   },
 });
 fs.writeFileSync(
