@@ -39,7 +39,7 @@ export class CandidateStore {
       return false;
     }
     const result = fire(f.elem);
-    if (result) this.firedElems.add(f.elem);
+    this.firedElems.add(f.elem); // fireの戻り値にかかわらず追加する。サイト側でpreventDefautltされる可能性を考慮
     return result;
   }
   get(key: string): PositionedCandidate | undefined {

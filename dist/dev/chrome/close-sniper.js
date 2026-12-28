@@ -550,7 +550,7 @@
         return false;
       }
       const result = fire(f.elem);
-      if (result) this.firedElems.add(f.elem);
+      this.firedElems.add(f.elem);
       return result;
     }
     get(key) {
@@ -769,7 +769,10 @@
      *
      */
     setAdjustOnResize() {
-      const onResize = () => this.placeFromRatio();
+      const onResize = () => {
+        this.placeFromRatio();
+        this.opts.onResize?.();
+      };
       const onFullscreen = () => {
         this.iconBtn.hidden = !!document.fullscreenElement;
       };
@@ -949,7 +952,8 @@
         root: opts.root,
         // void は 関数の返り値を無視して強制的にundefinedにする演算子
         onTap: () => opts.onTapIcon(this.actionMenu.isOpen()),
-        onDragStart: () => opts.onDragStart()
+        onDragStart: () => opts.onDragStart(),
+        onResize: () => this.syncMenu()
       });
     }
     open = () => {

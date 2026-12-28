@@ -13,6 +13,7 @@ export type MenuIconOptions = {
   onTap: () => void; // タップされたとき
   onDragStart?: () => void; // ドラッグが始まったとき
   onDragEnd?: (pos: Ratio) => void; // ドラッグが終わったとき（位置の保存に使う）
+  onResize?: () => void; // 画面サイズが変わったとき
 };
 const DRAG_THRESHOLD = 6; // これ以上動いたら「タップ」ではなく「ドラッグ」とみなす(px)
 
@@ -26,9 +27,9 @@ const clamp = (v: number, min: number, max: number) =>
   Math.min(Math.max(v, min), max);
 
 export class MenuIcon {
-  private cleanAdjust: () => void;
-  private style: HTMLStyleElement;
-  private iconBtn: HTMLButtonElement;
+  private readonly cleanAdjust: () => void;
+  private readonly style: HTMLStyleElement;
+  private readonly iconBtn: HTMLButtonElement;
   private ratio: Ratio = { x: 1, y: 0.75 };
   private moveTarget: { left: number; top: number } = { left: 0, top: 0 };
   private readonly opts: MenuIconOptions;
@@ -208,7 +209,10 @@ export class MenuIcon {
    *
    */
   private setAdjustOnResize() {
-    const onResize = () => this.placeFromRatio();
+    const onResize = () => {
+      this.placeFromRatio();
+      this.opts.onResize?.();
+    };
     const onFullscreen = () => {
       this.iconBtn.hidden = !!document.fullscreenElement; // 動画の全画面中は隠す
     };

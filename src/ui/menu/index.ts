@@ -14,8 +14,8 @@ export type MenuOptions = {
 };
 
 export class MenuManager {
-  private actionMenu;
-  private icon;
+  private readonly actionMenu;
+  private readonly icon;
   private opening = false; // 連打による二重Openを防ぐためのフラグ
 
   constructor(opts: MenuOptions) {
@@ -28,6 +28,7 @@ export class MenuManager {
       // void は 関数の返り値を無視して強制的にundefinedにする演算子
       onTap: () => opts.onTapIcon(this.actionMenu.isOpen()),
       onDragStart: () => opts.onDragStart(),
+      onResize: () => this.syncMenu(),
     });
   }
 
