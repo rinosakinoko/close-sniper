@@ -72,7 +72,7 @@
   var CLOSE_LABEL_PARTIAL = /(close|dismiss|閉じる|とじる|消す|skip|スキップ)/i;
   var CLOSE_TEXT = /^(×|✕|✖|╳|x|⊗|close|☒|閉じる|とじる|skip|スキップ|消す|非表示)$/i;
   var CLOSE_TEXT_PARTIAL = /(close|閉じる|とじる|skip|スキップ|消す|非表示)/i;
-  var CLOSE_IDCLS = /(close|dismiss|btn-x|icon-x|btn-close|icon-close)/i;
+  var CLOSE_IDCLS = /(close|dismiss|btn-x(?![a-z])|icon-x(?![a-z])|btn-close|icon-close)/i;
   var CLOSE_IDCLS_NG = /(disclos|enclos|closet)/i;
   var CORNER_THRESHOLD = 20;
   var FRAME_AREA_RATIO = 4;
