@@ -67,6 +67,7 @@ await build({
   outfile: `dist/ios-userscripts/${pkg.name}.user.js`,
   plugins: [inlineMinifyCssPlugin],
   minify: true,
+  drop: ["console", "debugger"],
   banner: {
     js: generateMainUserscriptHeader(),
   },
