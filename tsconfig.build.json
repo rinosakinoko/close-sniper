@@ -32,7 +32,10 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
     "noPropertyAccessFromIndexSignature": true,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+
+    //package.jsonを読み込みたい
+    "resolveJsonModule": true
   },
   "include": ["./build"]
 }

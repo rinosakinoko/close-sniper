@@ -19,5 +19,6 @@ if (instance) {
   window[KEY] = new CloseSniper({
     provider: new LocalCandidateProvider(),
     onDestroy,
+    autoStart: true,
   });
 }

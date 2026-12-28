@@ -12,6 +12,7 @@ import { ReticleManager } from "./reticleManager.js";
 export type CloseSniperOptions = {
   provider: CandidateProvider;
   onDestroy?: () => void;
+  autoStart?: boolean;
 };
 export class CloseSniper {
   private readonly uiHost;
@@ -24,7 +25,7 @@ export class CloseSniper {
   // 二重終了防止フラグ
   private destroyed = false;
 
-  constructor({ provider, onDestroy }: CloseSniperOptions) {
+  constructor({ provider, onDestroy, autoStart = false }: CloseSniperOptions) {
     this.onDestroy = onDestroy ?? (() => {});
 
     this.uiHost = createUiHost();
@@ -83,7 +84,7 @@ export class CloseSniper {
       ],
     });
 
-    void this.readyAndAim();
+    if (autoStart) void this.readyAndAim();
   }
 
   /**

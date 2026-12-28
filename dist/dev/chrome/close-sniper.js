@@ -1,4 +1,24 @@
+/*! [DEBUG MODE] CloseSniper Elite v0.1.0 | MIT License | (c) 2026 rinosakinoko | https://github.com/rinosakinoko/close-sniper */
 (() => {
+  // src/transport/protocol.ts
+  var ATTR_CS_AGENT = "data-cs-agent";
+  var WIRE_NAMESPACE = "close-sniper";
+  var PROTOCOL_VERSION = 1;
+  function isWireMessage(data) {
+    if (typeof data !== "object" || data === null) return false;
+    if (!("namespace" in data && "ver" in data && "dir" in data)) {
+      return false;
+    }
+    return data.namespace === WIRE_NAMESPACE && data.ver === PROTOCOL_VERSION && (data.dir === "down" || data.dir === "up");
+  }
+
+  // src/utils/randomId.ts
+  function createRandomId() {
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  }
+
   // src/core/findCloseCandidates/frames.ts
   function* walkDocs(root = document, frames = [], maxDepth = 10) {
     yield { doc: root, frames };
@@ -15,7 +35,8 @@
         doc = frame.contentDocument;
       } catch {
       }
-      if (doc) yield* walkDocs(doc, [...frames, frame], maxDepth);
+      if (doc && !doc.documentElement.hasAttribute(ATTR_CS_AGENT))
+        yield* walkDocs(doc, [...frames, frame], maxDepth);
     }
   }
   function frameOffset(frames) {
@@ -457,13 +478,6 @@
     tmp.remove();
   }
 
-  // src/utils/randomId.ts
-  function createRandomId() {
-    const bytes = new Uint8Array(16);
-    crypto.getRandomValues(bytes);
-    return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-  }
-
   // src/app/candidate-marker.css
   var candidate_marker_default = ".close-sniper-candidate{outline:4px solid #f0cc00!important;outline-offset:2px!important;box-shadow:0 0 0 10px #000!important}\n";
 
@@ -566,43 +580,270 @@
     }
   };
 
-  // src/app/CandidatesProvider/local.ts
-  var LocalCandidateProvider = class {
-    store = new CandidateStore();
-    constructor() {
+  // src/app/CandidatesProvider/FrameAgent.ts
+  var FrameAgent = class {
+    uplink;
+    children;
+    agentId = createRandomId();
+    unsubscribes = [];
+    sessionId = null;
+    // null = 検索していない
+    store;
+    constructor(uplink, children2) {
+      document.documentElement.setAttribute(ATTR_CS_AGENT, "");
+      this.uplink = uplink;
+      this.children = children2;
+      this.store = new CandidateStore();
+      this.unsubscribes.push(
+        uplink.onCommand(this.onCommand),
+        children2.onReport(this.onChildReport)
+      );
     }
-    fetch({ excludeFired } = {}) {
-      const list = [...this.store.search(excludeFired)].map(toView);
-      return Promise.resolve(list);
+    // コールバックに渡すのでthis固定のためにアロー関数で定義する
+    onCommand = (cmd) => {
+      switch (cmd.type) {
+        case "search-start": {
+          this.stopWatching();
+          this.store.clear();
+          this.sessionId = cmd.sessionId;
+          const found = this.store.search(cmd.excludeFired);
+          this.uplink.report({
+            type: "candidates",
+            sessionId: cmd.sessionId,
+            agentId: this.agentId,
+            candidates: found.map(([id, c]) => {
+              const rect = rectOf(c);
+              if (!rect) return null;
+              return {
+                agentId: this.agentId,
+                candidateId: id,
+                score: c.score,
+                adjustedRect: rect,
+                reasons: c.reasons,
+                getRect: () => rectOf(c)
+              };
+            }).filter((c) => !!c)
+          });
+          break;
+        }
+        case "click": {
+          if (this.agentId !== cmd.agentId) break;
+          const ok = this.sessionId === cmd.sessionId && this.store.fire(cmd.candidateId);
+          this.uplink.report(
+            ok ? {
+              type: "click-result",
+              sessionId: cmd.sessionId,
+              requestId: cmd.requestId,
+              ok: true
+            } : {
+              type: "click-result",
+              sessionId: cmd.sessionId,
+              requestId: cmd.requestId,
+              ok: false,
+              reason: this.sessionId !== cmd.sessionId ? "inactive" : "not-found"
+            }
+          );
+          break;
+        }
+        case "search-end":
+          this.sessionId = null;
+          this.store.clear();
+          this.stopWatching();
+          break;
+        case "highlight":
+          if (this.sessionId !== cmd.sessionId) break;
+          this.store.setHighlight(cmd.on);
+          break;
+        case "focus": {
+          if (this.sessionId !== cmd.sessionId) break;
+          this.stopWatching();
+          if (cmd.agentId !== this.agentId || !cmd.candidateId) break;
+          const c = this.store.get(cmd.candidateId);
+          if (c) this.startWatching(cmd.candidateId, c);
+          break;
+        }
+      }
+      this.children.send(cmd);
+    };
+    onChildReport = (r) => {
+      this.uplink.report(r);
+    };
+    watchRaf = null;
+    startWatching(id, c) {
+      let last = "";
+      const tick = () => {
+        if (!c.elem.isConnected) return;
+        const sessionId = this.sessionId;
+        if (!sessionId) return;
+        const r = rectOf(c);
+        if (!r) return;
+        const key = `${Math.round(r.x)},${Math.round(r.y)},${Math.round(r.width)},${Math.round(r.height)}`;
+        if (key !== last) {
+          last = key;
+          this.uplink.report({
+            type: "rect-update",
+            sessionId,
+            agentId: this.agentId,
+            candidateId: id,
+            rect: r
+          });
+        }
+        this.watchRaf = requestAnimationFrame(tick);
+      };
+      this.watchRaf = requestAnimationFrame(tick);
     }
-    fire(c) {
-      return Promise.resolve(this.store.fire(c.key));
-    }
-    focus(_c) {
-    }
-    setHighlight(on) {
-      this.store.setHighlight(on);
+    stopWatching() {
+      if (this.watchRaf !== null) cancelAnimationFrame(this.watchRaf);
+      this.watchRaf = null;
     }
     destroy() {
+      this.stopWatching();
       this.store.destroy();
-    }
-    clear() {
-      this.store.clear();
+      this.unsubscribes.forEach((off) => off());
     }
   };
-  function toView([key, c]) {
+  function rectOf(c) {
+    if (!c.elem.isConnected) return null;
+    const off = c.frameOffset();
+    if (!off) return null;
+    const r = c.elem.getBoundingClientRect();
+    return { x: r.x + off.x, y: r.y + off.y, width: r.width, height: r.height };
+  }
+
+  // src/app/CandidatesProvider/remote.ts
+  var COLLECT_MS = 100;
+  var CLICK_TIMEOUT_MS = 2e3;
+  var RemoteCandidateProvider = class {
+    agentLink;
+    turnOffLink;
+    sessionId = null;
+    entries = /* @__PURE__ */ new Map();
+    // key → 候補
+    collecting = null;
+    pendingClicks = /* @__PURE__ */ new Map();
+    constructor({ agent }) {
+      this.agentLink = agent;
+      this.turnOffLink = agent.onReport(this.onReport);
+    }
+    // ── 受け取り:種類ごとに振り分ける ──
+    onReport = (r) => {
+      if (r.sessionId !== this.sessionId) return;
+      switch (r.type) {
+        case "candidates": {
+          if (!this.collecting) return;
+          r.candidates.forEach((c) => this.addEntry(c));
+          break;
+        }
+        case "rect-update": {
+          const e = this.entries.get(r.candidateId);
+          if (e) e.getRect = () => r.rect;
+          break;
+        }
+        case "click-result":
+          this.pendingClicks.get(r.requestId)?.(r.ok);
+          this.pendingClicks.delete(r.requestId);
+          break;
+      }
+    };
+    // ── 送る:各メソッドの中で send する ──
+    fetch({ excludeFired = false } = {}) {
+      this.entries.clear();
+      const sessionId = createRandomId();
+      this.sessionId = sessionId;
+      const p = new Promise((resolve) => {
+        const done = () => {
+          clearTimeout(timer);
+          this.collecting = null;
+          resolve(Array.from(this.entries, remoteEntryToView));
+        };
+        const timer = setTimeout(done, COLLECT_MS);
+        this.collecting = { done };
+      });
+      this.agentLink.send({ type: "search-start", sessionId, excludeFired });
+      return p;
+    }
+    fire(c) {
+      const e = this.entries.get(c.key);
+      if (!e || !this.sessionId) return Promise.resolve(false);
+      const requestId = createRandomId();
+      this.agentLink.send({
+        type: "click",
+        sessionId: this.sessionId,
+        requestId,
+        agentId: e.agentId,
+        candidateId: e.candidateId
+      });
+      return new Promise((resolve) => {
+        this.pendingClicks.set(requestId, resolve);
+        setTimeout(() => {
+          if (this.pendingClicks.delete(requestId)) resolve(false);
+        }, CLICK_TIMEOUT_MS);
+      });
+    }
+    focus(c) {
+      if (!this.sessionId) return;
+      if (c === null) {
+        this.agentLink.send({
+          type: "focus",
+          sessionId: this.sessionId,
+          agentId: null,
+          candidateId: null
+        });
+        return;
+      }
+      const e = this.entries.get(c.key);
+      if (!e) return;
+      this.agentLink.send({
+        type: "focus",
+        sessionId: this.sessionId,
+        agentId: e.agentId,
+        candidateId: e.candidateId
+      });
+    }
+    setHighlight(on) {
+      if (!this.sessionId) return;
+      this.agentLink.send({
+        type: "highlight",
+        sessionId: this.sessionId,
+        on,
+        candidateIds: on ? [...this.entries.keys()] : void 0
+      });
+    }
+    addEntry(c) {
+      this.entries.set(c.candidateId, {
+        agentId: c.agentId,
+        candidateId: c.candidateId,
+        score: c.score,
+        reasons: c.reasons ?? [],
+        getRect: c.getRect
+        // トップのFrameAgentが作ったリアルタイムで更新し直せる関数
+      });
+    }
+    clear() {
+      this.collecting?.done();
+      this.pendingClicks.forEach((resolve) => resolve(false));
+      this.pendingClicks.clear();
+      if (this.sessionId)
+        this.agentLink.send({ type: "search-end", sessionId: this.sessionId });
+      this.sessionId = null;
+      this.entries.clear();
+    }
+    destroy() {
+      this.clear();
+      this.turnOffLink();
+    }
+  };
+  function remoteEntryToView([key, e]) {
     return {
       key,
-      score: c.score,
-      reasons: c.reasons,
+      score: e.score,
+      reasons: e.reasons,
       getRect: () => {
-        if (!c.elem.isConnected) return null;
-        const off = c.frameOffset();
-        if (!off) return null;
-        const r = c.elem.getBoundingClientRect();
+        const r = e.getRect();
+        if (!r) return null;
         return {
-          x: r.x + off.x,
-          y: r.y + off.y,
+          x: r.x,
+          y: r.y,
           width: r.width,
           height: r.height
         };
@@ -1324,7 +1565,7 @@
     onDestroy;
     // 二重終了防止フラグ
     destroyed = false;
-    constructor({ provider, onDestroy: onDestroy2 }) {
+    constructor({ provider, onDestroy: onDestroy2, autoStart = false }) {
       this.onDestroy = onDestroy2 ?? (() => {
       });
       this.uiHost = createUiHost();
@@ -1379,7 +1620,7 @@
           }
         ]
       });
-      void this.readyAndAim();
+      if (autoStart) void this.readyAndAim();
     }
     /**
      * ページ内の候補を検索する
@@ -1445,18 +1686,225 @@
     }
   };
 
-  // src/entry/chrome.ts
-  var KEY = "__closeSniperLite";
-  var instance = window[KEY];
-  var onDestroy = () => {
-    delete window[KEY];
+  // src/transport/frameChildrenLink.ts
+  var FrameChildrenLink = class {
+    win;
+    listeners = /* @__PURE__ */ new Set();
+    /** agentId → その FrameAgent がいる方向の直下の iframe(click / focus の転送先) */
+    routes = /* @__PURE__ */ new Map();
+    /** candidateId → 中継した候補の記録 */
+    relayed = /* @__PURE__ */ new Map();
+    /** 子フレームから届いた報告をリスナーに通知する */
+    notifyListeners = (r) => this.listeners.forEach((cb) => cb(r));
+    constructor(win) {
+      this.win = win;
+      this.win.addEventListener("message", this.onMessage);
+    }
+    /** 下(子フレーム)から報告が届いたときに呼んでほしい関数を、ChildrenLink に預けておくための窓口 */
+    onReport(cb) {
+      this.listeners.add(cb);
+      return () => this.listeners.delete(cb);
+    }
+    destroy() {
+      this.win.removeEventListener("message", this.onMessage);
+      this.listeners.clear();
+      this.routes.clear();
+      this.relayed.clear();
+    }
+    //****************
+    // *下方向の送信 =>
+    //****************
+    send(cmd) {
+      if (cmd.type === "search-start" || cmd.type === "search-end") {
+        this.routes.clear();
+        this.relayed.clear();
+      }
+      const targetAgent = (cmd2) => {
+        if (cmd2.type === "click") return cmd2.agentId;
+        if (cmd2.type === "focus") return cmd2.agentId;
+        return null;
+      };
+      const targetAgentId = targetAgent(cmd);
+      if (targetAgentId !== null) {
+        const via = this.routes.get(targetAgentId);
+        if (via?.isConnected) this.postTo(via, cmd);
+        if (cmd.type === "focus") this.broadcastExcept(cmd, via);
+        return;
+      }
+      this.broadcastExcept(cmd);
+    }
+    postTo(iframe, cmd) {
+      const msg = {
+        namespace: WIRE_NAMESPACE,
+        ver: PROTOCOL_VERSION,
+        dir: "down",
+        cmd
+      };
+      iframe.contentWindow?.postMessage(msg, "*");
+    }
+    broadcastExcept(cmd, except) {
+      for (const f of this.win.document.querySelectorAll("iframe")) {
+        if (f !== except) this.postTo(f, cmd);
+      }
+    }
+    //****************
+    // *下方向の送信 <=
+    //****************
+    // ****************
+    // *下方向からの受信 =>
+    // ****************
+    onMessage = (e) => {
+      if (!isWireMessage(e.data) || e.data.dir !== "up") return;
+      const via = this.findChildIframe(e.source);
+      if (!via) return;
+      const r = e.data.report;
+      switch (r.type) {
+        case "candidates": {
+          const off = frameOffset([via]);
+          if (!off) return;
+          const candidates = [];
+          this.routes.set(r.agentId, via);
+          for (const c of r.candidates) {
+            this.routes.set(c.agentId, via);
+            const entry = { via, rectInFrame: c.adjustedRect };
+            this.relayed.set(c.candidateId, entry);
+            candidates.push({
+              ...c,
+              adjustedRect: addOffset(c.adjustedRect, off),
+              getRect: () => {
+                if (!entry.via.isConnected) return null;
+                const o = frameOffset([entry.via]);
+                return o ? addOffset(entry.rectInFrame, o) : null;
+              }
+            });
+          }
+          this.notifyListeners({ ...r, candidates });
+          break;
+        }
+        case "rect-update": {
+          const entry = this.relayed.get(r.candidateId);
+          if (!entry) return;
+          entry.rectInFrame = r.rect;
+          const off = frameOffset([via]);
+          if (off) this.notifyListeners({ ...r, rect: addOffset(r.rect, off) });
+          break;
+        }
+        case "click-result":
+          this.notifyListeners(r);
+      }
+    };
+    /** event.source と一致する contentWindow を持つ**直下** の iframe を探す */
+    findChildIframe(source) {
+      if (!source) return null;
+      for (const f of this.win.document.querySelectorAll("iframe")) {
+        if (f.contentWindow === source) return f;
+      }
+      return null;
+    }
+    // ****************
+    // *下方向からの受信 <=
+    // ****************
   };
-  if (instance) {
-    instance.destroy();
-  } else {
-    window[KEY] = new CloseSniper({
-      provider: new LocalCandidateProvider(),
-      onDestroy
+  function addOffset(r, o) {
+    return { x: r.x + o.x, y: r.y + o.y, width: r.width, height: r.height };
+  }
+
+  // src/transport/frameParentLink.ts
+  var FrameParentLink = class {
+    listeners = /* @__PURE__ */ new Set();
+    win;
+    constructor(win) {
+      this.win = win;
+      this.win.addEventListener("message", this.onMessage);
+    }
+    // 上へ送る:親の window に message イベントを起こす
+    report(r) {
+      const msg = {
+        namespace: WIRE_NAMESPACE,
+        ver: PROTOCOL_VERSION,
+        dir: "up",
+        report: toInterim(r)
+        // getRect を外す(関数は送れないため)
+      };
+      this.win.parent.postMessage(msg, "*");
+    }
+    // 上から受け取る:自分の window に届いた message を聞く
+    onMessage = (e) => {
+      if (e.source !== this.win.parent) return;
+      if (!isWireMessage(e.data) || e.data.dir !== "down") return;
+      const cmd = e.data.cmd;
+      this.listeners.forEach((cb) => cb(cmd));
+    };
+    onCommand(cb) {
+      this.listeners.add(cb);
+      return () => this.listeners.delete(cb);
+    }
+    destroy() {
+      this.win.removeEventListener("message", this.onMessage);
+      this.listeners.clear();
+    }
+  };
+  function toInterim(r) {
+    if (r.type !== "candidates") return r;
+    return {
+      ...r,
+      candidates: r.candidates.map(({ getRect: _drop, ...rest }) => rest)
+    };
+  }
+
+  // src/transport/localLink.ts
+  var LocalLink = class {
+    commandListeners = /* @__PURE__ */ new Set();
+    reportListeners = /* @__PURE__ */ new Set();
+    /** トップの FrameAgent に渡す */
+    agentSide = {
+      onCommand: (cb) => {
+        this.commandListeners.add(cb);
+        return () => this.commandListeners.delete(cb);
+      },
+      report: (r) => {
+        queueMicrotask(() => this.reportListeners.forEach((cb) => cb(r)));
+      },
+      destroy: () => {
+      }
+    };
+    /** RemoteCandidateProvider に渡す*/
+    controllerSide = {
+      send: (cmd) => {
+        queueMicrotask(() => this.commandListeners.forEach((cb) => cb(cmd)));
+      },
+      onReport: (cb) => {
+        this.reportListeners.add(cb);
+        return () => this.reportListeners.delete(cb);
+      },
+      destroy: () => {
+      }
+    };
+    destroy() {
+      this.commandListeners.clear();
+      this.reportListeners.clear();
+    }
+  };
+
+  // src/entry/chrome.ts
+  var MAIN_KEY = "__closeSniper";
+  var AGENT_KEY = "__closeSniperAgent";
+  var isTop = window === window.top;
+  var children = new FrameChildrenLink(window);
+  var onDestroy = () => {
+    delete window[MAIN_KEY];
+    delete window[AGENT_KEY];
+  };
+  if (isTop) {
+    const link = new LocalLink();
+    window[AGENT_KEY] = new FrameAgent(link.agentSide, children);
+    const provider = new RemoteCandidateProvider({ agent: link.controllerSide });
+    window[MAIN_KEY] = new CloseSniper({
+      provider,
+      onDestroy,
+      autoStart: false
     });
+  } else {
+    window[AGENT_KEY] = new FrameAgent(new FrameParentLink(window), children);
   }
 })();

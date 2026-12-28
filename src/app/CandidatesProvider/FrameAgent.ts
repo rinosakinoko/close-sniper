@@ -1,13 +1,14 @@
 import type { PositionedCandidate } from "../../core/findCloseCandidates/types.js";
-import type {
-  CandidateId,
-  Command,
-  Downlink,
-  FinalReport,
-  RectData,
-  SessionId,
-  Unsubscribe,
-  Uplink,
+import {
+  ATTR_CS_AGENT,
+  type CandidateId,
+  type Command,
+  type Downlink,
+  type FinalReport,
+  type RectData,
+  type SessionId,
+  type Unsubscribe,
+  type Uplink,
 } from "../../transport/protocol.js";
 import { createRandomId } from "../../utils/randomId.js";
 import { CandidateStore } from "./store.js";
@@ -22,6 +23,7 @@ export class FrameAgent {
   private readonly store;
 
   constructor(uplink: Uplink, children: Downlink) {
+    document.documentElement.setAttribute(ATTR_CS_AGENT, "");
     this.uplink = uplink;
     this.children = children;
     this.store = new CandidateStore();

@@ -3,6 +3,7 @@ import fs from "node:fs";
 import { inlineMinifyCssPlugin } from "./css-minify-plugin.ts";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
+import pkg from "../package.json" with { type: "json" };
 
 /** 全部をエンコードすると文字数がだいぶ長くなるので、最小限エンコードしないとぶっ壊れる文字だけエンコードする*/
 export const encodeBookmarklet = (code: string) =>
@@ -11,39 +12,13 @@ export const encodeBookmarklet = (code: string) =>
 export type BuildType = "Lite" | "Elite";
 export const generateLicenseHeader = (
   buildType: BuildType,
-  isDebug?: boolean,
+  isDebug: boolean = false,
 ) => {
   const year = new Date().getFullYear();
-  const pkg = JSON.parse(fs.readFileSync("./package.json", "utf-8"));
 
-  const mode = !!isDebug ? "[DEBUG MODE] " : "";
+  const mode = isDebug ? "[DEBUG MODE] " : "";
 
-  return `/*! ${mode}${pkg.name} ${buildType} v${pkg.version} | MIT License | (c) ${year} rinosakinoko | ${pkg.repository.url.replace("git+", "").replace(/\.git$/, "")} */`;
-};
-
-/**
- *
- * @param {*} js string[] - Chrome拡張のcontent_scriptsに指定するjsファイルの配列
- * @returns
- */
-export const generateChromeManifestJson = (js: string[]) => {
-  const pkg = JSON.parse(fs.readFileSync("./package.json", "utf-8"));
-  return JSON.stringify({
-    manifest_version: 3,
-    name: pkg.name,
-    version: pkg.version,
-    description: pkg.description,
-    permissions: ["activeTab", "storage"],
-    content_scripts: [
-      {
-        matches: ["<all_urls>"],
-        js,
-        all_frames: true,
-        match_about_blank: true,
-        run_at: "document_start",
-      },
-    ],
-  });
+  return `/*! ${mode}${pkg.displayName} ${buildType} v${pkg.version} | MIT License | (c) ${year} rinosakinoko | ${pkg.repository.url.replace("git+", "").replace(/\.git$/, "")} */`;
 };
 
 export async function buildBookmarklet(
@@ -72,4 +47,11 @@ export async function buildBookmarklet(
 
   await mkdir(path.dirname(outputPath), { recursive: true });
   fs.writeFileSync(outputPath, bml);
+}
+
+export function packageJsonCheck() {
+  if (!/^\d+(\.\d+){0,3}$/.test(pkg.version))
+    throw new Error(`version が Chrome の形式ではありません: ${pkg.version}`);
+  if (pkg.description.length > 132)
+    throw new Error("description が 132 文字を超えています");
 }

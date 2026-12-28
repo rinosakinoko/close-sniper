@@ -1,6 +1,7 @@
 // Controller と FrameAgent、FrameAgent 同士のやり取りで使う型の定義。
 // 命令(Command)は上から下へ、報告(Report)は下から上へ流れる。
 
+export const ATTR_CS_AGENT = "data-cs-agent";
 // ───────────────────────────────────────────
 // 基本の型
 // ───────────────────────────────────────────

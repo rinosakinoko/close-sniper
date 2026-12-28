@@ -1,7 +1,15 @@
 import { build } from "esbuild";
 import fs from "node:fs";
 import { inlineMinifyCssPlugin } from "./css-minify-plugin.ts";
-import { buildBookmarklet, generateChromeManifestJson } from "./helper.ts";
+import {
+  buildBookmarklet,
+  generateLicenseHeader,
+  packageJsonCheck,
+} from "./helper.ts";
+import { generateChromeManifestJson } from "./chromeManifest.ts";
+import { generateMainUserscriptHeader } from "./userscriptsHeader.ts";
+
+packageJsonCheck();
 
 fs.mkdirSync("dist", { recursive: true });
 fs.mkdirSync("dist/dev", { recursive: true });
@@ -29,10 +37,28 @@ await build({
   format: "iife",
   outfile: `dist/dev/chrome/${fileName}`,
   plugins: [inlineMinifyCssPlugin],
+  banner: {
+    js: generateLicenseHeader("Elite", true),
+  },
 });
 fs.writeFileSync(
   "dist/dev/chrome/manifest.json",
   generateChromeManifestJson([fileName]),
 );
+
+/**********************
+ * iOS Userscriptsのビルド
+ * *******************/
+fs.mkdirSync("dist/dev/ios-userscripts", { recursive: true });
+await build({
+  entryPoints: ["src/entry/ios-userscripts.ts"],
+  bundle: true,
+  format: "iife",
+  outfile: `dist/dev/ios-userscripts/${fileName}`,
+  plugins: [inlineMinifyCssPlugin],
+  banner: {
+    js: generateMainUserscriptHeader(true),
+  },
+});
 
 console.log("✅️ Dev build completed successfully.");

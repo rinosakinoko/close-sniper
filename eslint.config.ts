@@ -2,15 +2,16 @@ import js from "@eslint/js";
 import globals from "globals";
 import tseslint from "typescript-eslint";
 import css from "@eslint/css";
-import { defineConfig } from "eslint/config";
+import { defineConfig, globalIgnores } from "eslint/config";
+import { fileURLToPath } from "node:url";
 
-export default defineConfig([
+export default defineConfig(
+  globalIgnores(["dist"]),
   {
     files: ["**/*.{js,mjs,cjs,ts,mts,cts}"],
     plugins: { js },
     extends: ["js/recommended"],
     languageOptions: { globals: globals.browser },
-    // ※ここにあった @typescript-eslint の rules は削除します
   },
   {
     files: ["**/*.{ts,mts,cts}"],
@@ -18,8 +19,10 @@ export default defineConfig([
     extends: [tseslint.configs.recommendedTypeChecked],
     languageOptions: {
       parserOptions: {
-        tsconfigRootDir: (import.meta as any).dirname,
-        projectService: true,
+        tsconfigRootDir: fileURLToPath(new URL(".", import.meta.url)),
+        projectService: {
+          allowDefaultProject: ["eslint.config.ts"],
+        },
       },
     },
     rules: {
@@ -37,23 +40,23 @@ export default defineConfig([
       "@typescript-eslint/no-unused-vars": [
         "warn",
         {
-          // 関数の引数（_req, _unused など）を無視
           argsIgnorePattern: "^_",
-          // 通常の変数（const _unused = ...）を無視
           varsIgnorePattern: "^_",
-          // 分割代入で残りを捨てる場合（const { a, ..._rest } = obj）を無視
           ignoreRestSiblings: true,
-          // catch( _e ) などのエラー変数を無視
           caughtErrorsIgnorePattern: "^_",
         },
       ],
     },
   },
-
+  {
+    // Node.js 側で動く設定ファイル・ビルドスクリプト用のグローバル変数
+    files: ["eslint.config.ts", "build-config/**/*.ts"],
+    languageOptions: { globals: globals.node },
+  },
   {
     files: ["**/*.css"],
     plugins: { css },
     language: "css/css",
     extends: ["css/recommended"],
   },
-]);
+);

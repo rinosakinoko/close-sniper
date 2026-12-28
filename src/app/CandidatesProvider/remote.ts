@@ -12,7 +12,7 @@ import type {
 import { createRandomId } from "../../utils/randomId.js";
 import type { CandidateView } from "./../CandidatesManager.js";
 import type { CandidateProvider } from "./interface.js";
-const COLLECT_MS = 300; // 候補の報告を集める時間
+const COLLECT_MS = 100; // 候補の報告を集める時間
 const CLICK_TIMEOUT_MS = 2000;
 
 type RemoteEntry = {
@@ -65,17 +65,18 @@ export class RemoteCandidateProvider implements CandidateProvider {
     this.entries.clear();
     const sessionId = createRandomId();
     this.sessionId = sessionId;
-    this.agentLink.send({ type: "search-start", sessionId, excludeFired });
 
-    return new Promise((resolve) => {
+    const p = new Promise<CandidateView[]>((resolve) => {
       const done = () => {
         clearTimeout(timer);
         this.collecting = null;
         resolve(Array.from(this.entries, remoteEntryToView));
       };
       const timer = setTimeout(done, COLLECT_MS);
-      this.collecting = { done };
+      this.collecting = { done }; // ← 先に受け付けの準備をして
     });
+    this.agentLink.send({ type: "search-start", sessionId, excludeFired }); // ← それから送る
+    return p;
   }
 
   fire(c: CandidateView): Promise<boolean> {
