@@ -31,6 +31,12 @@
   transform: rotate(var(--action-btn-angle)) translateX(0) scale(0.3);
   opacity: 0;
   pointer-events: none;
+  transition: /* 閉じるときのアニメーション。出だしが早いとiOSで描画されなくなる。閉じるときは予備動作として1回引くイメージ 開く時のは下に書いてあるやつ */
+    transform 0.2s cubic-bezier(0.58, -0.62, 0.82, 1.98),
+    opacity 0.4s linear 0.16s,
+    scale 0.2s ease-out;
+}
+.action-menu.open .action-btn {
   transition:
     transform 0.25s cubic-bezier(0.3, 1.4, 0.5, 1),
     opacity 0.2s,
@@ -97,6 +103,11 @@
 
 @media (prefers-reduced-motion: reduce) {
   .action-btn {
+    transition:
+      opacity 0.15s,
+      transform 0s 0.15s;
+  }
+  .action-menu.open .action-btn {
     transition: opacity 0.15s;
   }
 }

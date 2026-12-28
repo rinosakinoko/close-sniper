@@ -22,15 +22,15 @@ export const generateChromeManifestJson = (js: string[]) => {
       // ストアや拡張機能の一覧に表示される説明。132 文字以内
       description: pkg.description,
 
-      // ストアへの公開に必須。
+      // ストアへの公開に必須。用意できたらコメント解除して！
       // - 16px ツールバー用
       // - 48px 拡張機能の管理画面用
       // - 128px ストア用
-      icons: {
-        16: "icons/16.png",
-        48: "icons/48.png",
-        128: "icons/128.png",
-      },
+      // icons: {
+      //   16: "icons/16.png",
+      //   48: "icons/48.png",
+      //   128: "icons/128.png",
+      // },
 
       // ── 権限 ───────────────────────────────
 
@@ -55,10 +55,10 @@ export const generateChromeManifestJson = (js: string[]) => {
       // アイコンのクリックやショートカットを受け取り、
       // トップのフレームの content script に「起動して」と伝えるだけのスクリプト。
       // MV3 では常駐せず、イベントがあるときだけ起動する Service Worker になる
-      background: {
-        service_worker: "background.js",
-        type: "module",
-      },
+      // background: {
+      //   service_worker: "background.js",
+      //   type: "module",
+      // },
 
       // キーボードショートカット。
       // _execute_action は「action のアイコンを押したのと同じ」扱いになる特別な名前。
@@ -69,6 +69,7 @@ export const generateChromeManifestJson = (js: string[]) => {
       commands: {
         _execute_action: {
           suggested_key: { default: "Alt+Shift+X" },
+          description: "CloseSniperを起動する",
         },
       },
 
