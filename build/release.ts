@@ -7,7 +7,11 @@ import {
 import { build } from "esbuild";
 import { inlineMinifyCssPlugin } from "./css-minify-plugin.ts";
 import { generateChromeManifestJson } from "./chromeManifest.ts";
-import { generateMainUserscriptHeader } from "./userscriptsHeader.ts";
+import {
+  generateMainUserscriptHeader,
+  generateMainUserscriptMeta,
+} from "./userscriptsHeader.ts";
+import pkg from "../package.json" with { type: "json" };
 
 packageJsonCheck();
 
@@ -27,17 +31,16 @@ await buildBookmarklet(
  * Chrome拡張のビルド
  * *******************/
 fs.mkdirSync("dist/chrome", { recursive: true });
-const fileName = "close-sniper.js";
 fs.writeFileSync(
   "dist/chrome/manifest.json",
-  generateChromeManifestJson([fileName]),
+  generateChromeManifestJson([`${pkg.name}.js`]),
 );
 fs.mkdirSync("dist/chrome", { recursive: true });
 await build({
   entryPoints: ["src/entry/chrome.ts"],
   bundle: true,
   format: "iife",
-  outfile: `dist/chrome/${fileName}`,
+  outfile: `dist/chrome/${pkg.name}.js`,
   plugins: [inlineMinifyCssPlugin],
   charset: "utf8", // 日本語を \uXXXX にせずそのまま出力
   minifyWhitespace: true, // 改行や余分なスペースだけ消す
@@ -50,7 +53,7 @@ await build({
 });
 fs.writeFileSync(
   "dist/chrome/manifest.json",
-  generateChromeManifestJson([fileName]),
+  generateChromeManifestJson([`${pkg.name}.js`]),
 );
 
 /**********************
@@ -61,12 +64,17 @@ await build({
   entryPoints: ["src/entry/ios-userscripts.ts"],
   bundle: true,
   format: "iife",
-  outfile: `dist/ios-userscripts/${fileName}`,
+  outfile: `dist/ios-userscripts/${pkg.name}.user.js`,
   plugins: [inlineMinifyCssPlugin],
   minify: true,
   banner: {
     js: generateMainUserscriptHeader(),
   },
 });
+
+fs.writeFileSync(
+  `dist/ios-userscripts/${pkg.name}.meta.js`,
+  generateMainUserscriptMeta(),
+);
 
 console.log("✅️ Release build completed successfully.");

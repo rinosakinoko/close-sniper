@@ -7,7 +7,11 @@ import {
   packageJsonCheck,
 } from "./helper.ts";
 import { generateChromeManifestJson } from "./chromeManifest.ts";
-import { generateMainUserscriptHeader } from "./userscriptsHeader.ts";
+import {
+  generateMainUserscriptHeader,
+  generateMainUserscriptMeta,
+} from "./userscriptsHeader.ts";
+import pkg from "../package.json" with { type: "json" };
 
 packageJsonCheck();
 
@@ -21,7 +25,7 @@ fs.mkdirSync("dist/dev/bookmarklet", { recursive: true });
 
 await buildBookmarklet(
   "src/entry/lite.ts",
-  "dist/dev/bookmarklet/close-sniper-lite.txt",
+  `dist/dev/bookmarklet/${pkg.name}-lite.txt`,
   "debug",
 );
 
@@ -30,12 +34,11 @@ await buildBookmarklet(
  * *******************/
 fs.mkdirSync("dist/dev/chrome", { recursive: true });
 
-const fileName = "close-sniper.js";
 await build({
   entryPoints: ["src/entry/chrome.ts"],
   bundle: true,
   format: "iife",
-  outfile: `dist/dev/chrome/${fileName}`,
+  outfile: `dist/dev/chrome/${pkg.name}.js`,
   plugins: [inlineMinifyCssPlugin],
   banner: {
     js: generateLicenseHeader("Elite (Chrome Extension)", true),
@@ -43,7 +46,7 @@ await build({
 });
 fs.writeFileSync(
   "dist/dev/chrome/manifest.json",
-  generateChromeManifestJson([fileName]),
+  generateChromeManifestJson([`${pkg.name}.js`]),
 );
 
 /**********************
@@ -54,11 +57,16 @@ await build({
   entryPoints: ["src/entry/ios-userscripts.ts"],
   bundle: true,
   format: "iife",
-  outfile: `dist/dev/ios-userscripts/${fileName}`,
+  outfile: `dist/dev/ios-userscripts/${pkg.name}.user.js`,
   plugins: [inlineMinifyCssPlugin],
   banner: {
     js: generateMainUserscriptHeader(true),
   },
 });
+
+fs.writeFileSync(
+  `dist/dev/ios-userscripts/${pkg.name}.meta.js`,
+  generateMainUserscriptMeta(),
+);
 
 console.log("✅️ Dev build completed successfully.");

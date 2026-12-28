@@ -86,7 +86,7 @@ const mainEntries = (isDebug: boolean): HeaderEntry[] => [
   ["supportURL", `${pkg.homepage}/issues`],
 
   // 更新の確認先(デバッグ版では出さない)
-  ...updateEntries("close-sniper", isDebug),
+  ...updateEntries(pkg.name, isDebug),
 
   // ── どこで動かすか ───────────────────────────
 
@@ -143,7 +143,7 @@ const hookEntries = (isDebug: boolean): HeaderEntry[] => [
   ["license", "MIT"],
   ["homepageURL", pkg.homepage],
   ["supportURL", `${pkg.homepage}/issues`],
-  ...updateEntries("close-sniper-hook", isDebug),
+  ...updateEntries(`${pkg.name}-hook`, isDebug),
 
   ["match", "*://*/*"],
   // 本体と同じく @noframes は付けない(iframe の中でも addEventListener を差し替える)
