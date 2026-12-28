@@ -1,5 +1,24 @@
-"use strict";
+/*! [DEBUG MODE] CloseSniper Elite (Chrome Extension) v0.1.0 | MIT License | (c) 2026 rinosakinoko | https://github.com/rinosakinoko/close-sniper */
 (() => {
+  // src/transport/protocol.ts
+  var ATTR_CS_AGENT = "data-cs-agent";
+  var WIRE_NAMESPACE = "close-sniper";
+  var PROTOCOL_VERSION = 1;
+  function isWireMessage(data) {
+    if (typeof data !== "object" || data === null) return false;
+    if (!("namespace" in data && "ver" in data && "dir" in data)) {
+      return false;
+    }
+    return data.namespace === WIRE_NAMESPACE && data.ver === PROTOCOL_VERSION && (data.dir === "down" || data.dir === "up");
+  }
+
+  // src/utils/randomId.ts
+  function createRandomId() {
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  }
+
   // src/core/findCloseCandidates/frames.ts
   function* walkDocs(root = document, frames = [], maxDepth = 10) {
     yield { doc: root, frames };
@@ -7,6 +26,7 @@
     for (const frame of root.querySelectorAll("iframe")) {
       const r = frame.getBoundingClientRect();
       const view = root.defaultView;
+      if (!view) continue;
       if (r.width <= 0 || r.height <= 0) continue;
       if (r.bottom < 0 || r.top > view.innerHeight) continue;
       if (r.right < 0 || r.left > view.innerWidth) continue;
@@ -15,15 +35,18 @@
         doc = frame.contentDocument;
       } catch {
       }
-      if (doc) yield* walkDocs(doc, [...frames, frame], maxDepth);
+      if (doc && !doc.documentElement.hasAttribute(ATTR_CS_AGENT))
+        yield* walkDocs(doc, [...frames, frame], maxDepth);
     }
   }
   function frameOffset(frames) {
     let x = 0;
     let y = 0;
     for (const f of frames) {
+      const view = f.ownerDocument.defaultView;
+      if (!view || !f.isConnected) return null;
       const r = f.getBoundingClientRect();
-      const cs = f.ownerDocument.defaultView.getComputedStyle(f);
+      const cs = view.getComputedStyle(f);
       x += r.left + f.clientLeft + parseFloat(cs.paddingLeft);
       y += r.top + f.clientTop + parseFloat(cs.paddingTop);
     }
@@ -35,7 +58,7 @@
   var CLOSE_LABEL_PARTIAL = /(close|dismiss|閉じる|とじる|消す|skip|スキップ)/i;
   var CLOSE_TEXT = /^(×|✕|✖|╳|x|⊗|close|☒|閉じる|とじる|skip|スキップ|消す|非表示)$/i;
   var CLOSE_TEXT_PARTIAL = /(close|閉じる|とじる|skip|スキップ|消す|非表示)/i;
-  var CLOSE_IDCLS = /(close|dismiss|btn-x|icon-x|btn-close|icon-close)/i;
+  var CLOSE_IDCLS = /(close|dismiss|btn-x(?![a-z])|icon-x(?![a-z])|btn-close|icon-close)/i;
   var CLOSE_IDCLS_NG = /(disclos|enclos|closet)/i;
   var CORNER_THRESHOLD = 20;
   var FRAME_AREA_RATIO = 4;
@@ -352,12 +375,13 @@
   function findCloseCandidatesDeep(root = document) {
     const results = [];
     for (const { doc, frames } of walkDocs(root)) {
-      for (const c of findCloseCandidates(doc)) results.push({ ...c, frames });
+      for (const c of findCloseCandidatesInDocument(doc))
+        results.push({ ...c, frameOffset: () => frameOffset(frames) });
     }
     return results.sort((a, b) => b.score - a.score);
   }
   var MIN_SCORE = 65;
-  function findCloseCandidates(root = document) {
+  function findCloseCandidatesInDocument(root = document) {
     const elems = [...root.querySelectorAll("*")];
     const fixedCache = /* @__PURE__ */ new WeakMap();
     const scored = elems.map((elem) => {
@@ -454,208 +478,582 @@
     tmp.remove();
   }
 
+  // src/app/candidate-marker.css
+  var candidate_marker_default = ".close-sniper-candidate{outline:4px solid #f0cc00!important;outline-offset:2px!important;box-shadow:0 0 0 10px #000!important}\n";
+
+  // src/app/highlightManager.ts
+  var HighlightManager = class {
+    // 最後のdestroyの全数調査で確実にremoveするために、weakmapではなく普通のmapで保持する。
+    styleInjectedDocMap = /* @__PURE__ */ new Map();
+    HIGHLIGHT_CLASS = "close-sniper-candidate";
+    constructor() {
+    }
+    highlight(c) {
+      this.refreshStyleInjectedDocs();
+      if (Array.isArray(c)) {
+        c.forEach((c2) => this.highlightSingle(c2));
+      } else {
+        this.highlightSingle(c);
+      }
+    }
+    highlightSingle(c) {
+      const doc = c.elem.ownerDocument;
+      this.injectStyles(doc);
+      c.elem.classList.add(this.HIGHLIGHT_CLASS);
+    }
+    clearHighlight(c) {
+      if (Array.isArray(c)) {
+        c.forEach((c2) => {
+          c2.elem.classList.remove(this.HIGHLIGHT_CLASS);
+        });
+      } else {
+        c.elem.classList.remove(this.HIGHLIGHT_CLASS);
+      }
+    }
+    destroy() {
+      this.styleInjectedDocMap.forEach((style) => style.remove());
+      this.styleInjectedDocMap.clear();
+    }
+    injectStyles(doc = document) {
+      const existing = this.styleInjectedDocMap.get(doc);
+      if (existing?.isConnected) return;
+      const container = doc.head ?? doc.documentElement ?? doc.body;
+      if (!container) return;
+      const style = doc.createElement("style");
+      style.textContent = candidate_marker_default;
+      container.appendChild(style);
+      this.styleInjectedDocMap.set(doc, style);
+    }
+    /**
+     * WeakMapではないので、定期的に破棄されたやつがいないか確認してクリーンに保つ
+     */
+    refreshStyleInjectedDocs() {
+      for (const [doc, style] of this.styleInjectedDocMap) {
+        if (!style.isConnected || !doc.defaultView) {
+          style.remove();
+          this.styleInjectedDocMap.delete(doc);
+        }
+      }
+    }
+  };
+
+  // src/app/CandidatesProvider/store.ts
+  var CandidateStore = class {
+    hm = new HighlightManager();
+    found = /* @__PURE__ */ new Map();
+    firedElems = /* @__PURE__ */ new WeakSet();
+    search(excludeFired = false) {
+      if (!excludeFired) this.firedElems = /* @__PURE__ */ new WeakSet();
+      this.found.clear();
+      const found = findCloseCandidatesDeep();
+      if (excludeFired) {
+        found.filter((c) => !this.firedElems.has(c.elem)).forEach((c) => this.found.set(createRandomId(), c));
+      } else {
+        found.forEach((c) => this.found.set(createRandomId(), c));
+      }
+      return Array.from(this.found.entries());
+    }
+    setHighlight(on) {
+      const candidates = [...this.found.values()];
+      if (on) this.hm.highlight(candidates);
+      else this.hm.clearHighlight(candidates);
+    }
+    fire(key) {
+      const f = this.found.get(key);
+      if (!f) {
+        return false;
+      }
+      const result = fire(f.elem);
+      this.firedElems.add(f.elem);
+      return result;
+    }
+    get(key) {
+      return this.found.get(key);
+    }
+    clear() {
+      this.setHighlight(false);
+      this.found.clear();
+    }
+    destroy() {
+      this.clear();
+      this.hm.destroy();
+    }
+  };
+
+  // src/app/CandidatesProvider/FrameAgent.ts
+  var FrameAgent = class {
+    uplink;
+    children;
+    agentId = createRandomId();
+    unsubscribes = [];
+    sessionId = null;
+    // null = 検索していない
+    store;
+    constructor(uplink, children2) {
+      document.documentElement.setAttribute(ATTR_CS_AGENT, "");
+      this.uplink = uplink;
+      this.children = children2;
+      this.store = new CandidateStore();
+      this.unsubscribes.push(
+        uplink.onCommand(this.onCommand),
+        children2.onReport(this.onChildReport)
+      );
+    }
+    // コールバックに渡すのでthis固定のためにアロー関数で定義する
+    onCommand = (cmd) => {
+      switch (cmd.type) {
+        case "search-start": {
+          this.stopWatching();
+          this.store.clear();
+          this.sessionId = cmd.sessionId;
+          const found = this.store.search(cmd.excludeFired);
+          this.uplink.report({
+            type: "candidates",
+            sessionId: cmd.sessionId,
+            agentId: this.agentId,
+            candidates: found.map(([id, c]) => {
+              const rect = rectOf(c);
+              if (!rect) return null;
+              return {
+                agentId: this.agentId,
+                candidateId: id,
+                score: c.score,
+                adjustedRect: rect,
+                reasons: c.reasons,
+                getRect: () => rectOf(c)
+              };
+            }).filter((c) => !!c)
+          });
+          break;
+        }
+        case "click": {
+          if (this.agentId !== cmd.agentId) break;
+          const ok = this.sessionId === cmd.sessionId && this.store.fire(cmd.candidateId);
+          this.uplink.report(
+            ok ? {
+              type: "click-result",
+              sessionId: cmd.sessionId,
+              requestId: cmd.requestId,
+              ok: true
+            } : {
+              type: "click-result",
+              sessionId: cmd.sessionId,
+              requestId: cmd.requestId,
+              ok: false,
+              reason: this.sessionId !== cmd.sessionId ? "inactive" : "not-found"
+            }
+          );
+          break;
+        }
+        case "search-end":
+          this.sessionId = null;
+          this.store.clear();
+          this.stopWatching();
+          break;
+        case "highlight":
+          if (this.sessionId !== cmd.sessionId) break;
+          this.store.setHighlight(cmd.on);
+          break;
+        case "focus": {
+          if (this.sessionId !== cmd.sessionId) break;
+          this.stopWatching();
+          if (cmd.agentId !== this.agentId || !cmd.candidateId) break;
+          const c = this.store.get(cmd.candidateId);
+          if (c) this.startWatching(cmd.candidateId, c);
+          break;
+        }
+      }
+      this.children.send(cmd);
+    };
+    onChildReport = (r) => {
+      this.uplink.report(r);
+    };
+    watchRaf = null;
+    startWatching(id, c) {
+      let last = "";
+      const tick = () => {
+        if (!c.elem.isConnected) return;
+        const sessionId = this.sessionId;
+        if (!sessionId) return;
+        const r = rectOf(c);
+        if (!r) return;
+        const key = `${Math.round(r.x)},${Math.round(r.y)},${Math.round(r.width)},${Math.round(r.height)}`;
+        if (key !== last) {
+          last = key;
+          this.uplink.report({
+            type: "rect-update",
+            sessionId,
+            agentId: this.agentId,
+            candidateId: id,
+            rect: r
+          });
+        }
+        this.watchRaf = requestAnimationFrame(tick);
+      };
+      this.watchRaf = requestAnimationFrame(tick);
+    }
+    stopWatching() {
+      if (this.watchRaf !== null) cancelAnimationFrame(this.watchRaf);
+      this.watchRaf = null;
+    }
+    destroy() {
+      this.stopWatching();
+      this.store.destroy();
+      this.unsubscribes.forEach((off) => off());
+    }
+  };
+  function rectOf(c) {
+    if (!c.elem.isConnected) return null;
+    const off = c.frameOffset();
+    if (!off) return null;
+    const r = c.elem.getBoundingClientRect();
+    return { x: r.x + off.x, y: r.y + off.y, width: r.width, height: r.height };
+  }
+
+  // src/app/CandidatesProvider/remote.ts
+  var COLLECT_MS = 100;
+  var CLICK_TIMEOUT_MS = 2e3;
+  var RemoteCandidateProvider = class {
+    agentLink;
+    turnOffLink;
+    sessionId = null;
+    entries = /* @__PURE__ */ new Map();
+    // key → 候補
+    collecting = null;
+    pendingClicks = /* @__PURE__ */ new Map();
+    constructor({ agent }) {
+      this.agentLink = agent;
+      this.turnOffLink = agent.onReport(this.onReport);
+    }
+    // ── 受け取り:種類ごとに振り分ける ──
+    onReport = (r) => {
+      if (r.sessionId !== this.sessionId) return;
+      switch (r.type) {
+        case "candidates": {
+          if (!this.collecting) return;
+          r.candidates.forEach((c) => this.addEntry(c));
+          break;
+        }
+        case "rect-update": {
+          const e = this.entries.get(r.candidateId);
+          if (e) e.getRect = () => r.rect;
+          break;
+        }
+        case "click-result":
+          this.pendingClicks.get(r.requestId)?.(r.ok);
+          this.pendingClicks.delete(r.requestId);
+          break;
+      }
+    };
+    // ── 送る:各メソッドの中で send する ──
+    fetch({ excludeFired = false } = {}) {
+      this.entries.clear();
+      const sessionId = createRandomId();
+      this.sessionId = sessionId;
+      const p = new Promise((resolve) => {
+        const done = () => {
+          clearTimeout(timer);
+          this.collecting = null;
+          resolve(Array.from(this.entries, remoteEntryToView));
+        };
+        const timer = setTimeout(done, COLLECT_MS);
+        this.collecting = { done };
+      });
+      this.agentLink.send({ type: "search-start", sessionId, excludeFired });
+      return p;
+    }
+    fire(c) {
+      const e = this.entries.get(c.key);
+      if (!e || !this.sessionId) return Promise.resolve(false);
+      const requestId = createRandomId();
+      this.agentLink.send({
+        type: "click",
+        sessionId: this.sessionId,
+        requestId,
+        agentId: e.agentId,
+        candidateId: e.candidateId
+      });
+      return new Promise((resolve) => {
+        this.pendingClicks.set(requestId, resolve);
+        setTimeout(() => {
+          if (this.pendingClicks.delete(requestId)) resolve(false);
+        }, CLICK_TIMEOUT_MS);
+      });
+    }
+    focus(c) {
+      if (!this.sessionId) return;
+      if (c === null) {
+        this.agentLink.send({
+          type: "focus",
+          sessionId: this.sessionId,
+          agentId: null,
+          candidateId: null
+        });
+        return;
+      }
+      const e = this.entries.get(c.key);
+      if (!e) return;
+      this.agentLink.send({
+        type: "focus",
+        sessionId: this.sessionId,
+        agentId: e.agentId,
+        candidateId: e.candidateId
+      });
+    }
+    setHighlight(on) {
+      if (!this.sessionId) return;
+      this.agentLink.send({
+        type: "highlight",
+        sessionId: this.sessionId,
+        on,
+        candidateIds: on ? [...this.entries.keys()] : void 0
+      });
+    }
+    addEntry(c) {
+      this.entries.set(c.candidateId, {
+        agentId: c.agentId,
+        candidateId: c.candidateId,
+        score: c.score,
+        reasons: c.reasons ?? [],
+        getRect: c.getRect
+        // トップのFrameAgentが作ったリアルタイムで更新し直せる関数
+      });
+    }
+    clear() {
+      this.collecting?.done();
+      this.pendingClicks.forEach((resolve) => resolve(false));
+      this.pendingClicks.clear();
+      if (this.sessionId)
+        this.agentLink.send({ type: "search-end", sessionId: this.sessionId });
+      this.sessionId = null;
+      this.entries.clear();
+    }
+    destroy() {
+      this.clear();
+      this.turnOffLink();
+    }
+  };
+  function remoteEntryToView([key, e]) {
+    return {
+      key,
+      score: e.score,
+      reasons: e.reasons,
+      getRect: () => {
+        const r = e.getRect();
+        if (!r) return null;
+        return {
+          x: r.x,
+          y: r.y,
+          width: r.width,
+          height: r.height
+        };
+      }
+    };
+  }
+
   // src/ui/common.ts
   var RETICLE_ICON = `<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="9" /><circle cx="16" cy="16" r="4" /><line x1="16" y1="2" x2="16" y2="12" stroke-linecap="round"/><line x1="16" y1="20" x2="16" y2="30" stroke-linecap="round"/><line x1="2" y1="16" x2="12" y2="16" stroke-linecap="round"/><line x1="20" y1="16" x2="30" y2="16" stroke-linecap="round"/></svg>`;
 
-  // src/ui/controler/config.ts
-  var CTRL_ICON_SIZE = 48;
-  var CTRL_MARGIN = 8;
+  // src/ui/menu/config.ts
+  var MENU_ICON_SIZE = 48;
+  var MENU_MARGIN = 8;
 
-  // src/ui/controler/icon.css
-  var icon_default = ".ctrl-icon{--main-color: #ff3f35;--sub-color: #000;--ctrl-icon-size: 48px;width:var(--ctrl-icon-size);height:var(--ctrl-icon-size);box-sizing:border-box;position:fixed;padding:2px;border:2px solid var(--main-color);border-radius:50%;background:var(--sub-color);color:var(--main-color);display:grid;place-items:center;pointer-events:auto;opacity:.7;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;box-shadow:0 2px 8px #0000004d;transition:opacity .15s,transform .15s cubic-bezier(.3,1.4,.5,1)}.ctrl-icon:hover,.ctrl-icon:focus-visible,.ctrl-icon.dragging{opacity:1;transform:scale(1.1)}.ctrl-icon:active{transform:scale(1)}.ctrl-icon.dragging{transform:scale(1);cursor:grabbing}.ctrl-icon.snapping{transition:left .2s ease-out,top .2s ease-out,opacity .15s}.ctrl-icon[hidden]{display:none}.ctrl-icon svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:2}\n";
+  // src/ui/menu/icon.css
+  var icon_default = ".menu-icon{--main-color: #ff3f35;--sub-color: #000;--menu-icon-size: 48px;width:var(--menu-icon-size);height:var(--menu-icon-size);box-sizing:border-box;position:fixed;padding:2px;border:2px solid var(--main-color);border-radius:50%;background:var(--sub-color);color:var(--main-color);display:grid;place-items:center;pointer-events:auto;opacity:.7;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;box-shadow:0 2px 8px #0000004d;transition:opacity .15s,transform .15s cubic-bezier(.3,1.4,.5,1)}.menu-icon:hover,.menu-icon:focus-visible,.menu-icon.dragging{opacity:1;transform:scale(1.1)}.menu-icon:active{transform:scale(1)}.menu-icon.dragging{transform:scale(1);cursor:grabbing}.menu-icon.snapping{transition:left .2s ease-out,top .2s ease-out,opacity .15s}.menu-icon[hidden]{display:none}.menu-icon svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:2}\n";
 
-  // src/ui/controler/icon.ts
+  // src/ui/menu/icon.ts
   var DRAG_THRESHOLD = 6;
   var CNS = {
-    button: "ctrl-icon",
+    button: "menu-icon",
     dragging: "dragging",
     snapping: "snapping"
   };
   var clamp = (v, min, max) => Math.min(Math.max(v, min), max);
-  function createCtrlIcon(opts) {
-    const style = document.createElement("style");
-    {
-      style.textContent = icon_default;
-    }
-    const btn = document.createElement("button");
-    {
-      btn.type = "button";
-      btn.className = CNS.button;
-      btn.style.setProperty("--ctrl-icon-size", `${CTRL_ICON_SIZE}px`);
-      btn.tabIndex = -1;
-      btn.addEventListener("mousedown", (e) => e.preventDefault());
-      btn.setAttribute("aria-keyshortcuts", "Alt+Shift+X");
-      btn.setAttribute("aria-label", "\u5E83\u544A\u306E\u9589\u3058\u308B\u30DC\u30BF\u30F3\u3092\u63A2\u3059");
-      btn.innerHTML = RETICLE_ICON;
-    }
-    opts.root.append(style, btn);
-    const position = initPosition(btn, opts.initial);
-    setDndBehavior(
-      btn,
-      position,
-      opts.onTap,
-      () => {
-        opts.onMoveStart?.();
-      },
-      (pos) => {
-        position.ratio = pos;
-        opts.onMoveEnd?.(pos);
-      }
-    );
-    const cleanAdjust = setAdjustOnResize(btn, position);
-    return {
-      getCenter: position.getCenter,
-      setVisible(visible) {
-        btn.hidden = !visible;
-      },
-      destroy() {
-        cleanAdjust();
-        style.remove();
-        btn.remove();
-      }
-    };
-  }
-  function initPosition(btn, initRatio) {
-    let ratio = initRatio ?? { x: 1, y: 0.75 };
-    const range = () => ({
-      maxX: window.innerWidth - CTRL_ICON_SIZE - CTRL_MARGIN,
-      maxY: window.innerHeight - CTRL_ICON_SIZE - CTRL_MARGIN
-    });
-    let target = { left: 0, top: 0 };
-    const setPx = (left, top) => {
-      const { maxX, maxY } = range();
-      target = {
-        left: clamp(left, CTRL_MARGIN, maxX),
-        top: clamp(top, CTRL_MARGIN, maxY)
-      };
-      btn.style.left = `${target.left}px`;
-      btn.style.top = `${target.top}px`;
-    };
-    const getCenter = () => ({
-      x: target.left + CTRL_ICON_SIZE / 2,
-      y: target.top + CTRL_ICON_SIZE / 2
-    });
-    const placeFromRatio = () => {
-      const { maxX, maxY } = range();
-      setPx(
-        CTRL_MARGIN + ratio.x * (maxX - CTRL_MARGIN),
-        CTRL_MARGIN + ratio.y * (maxY - CTRL_MARGIN)
-      );
-    };
-    const ratioFromPx = () => {
-      const { maxX, maxY } = range();
-      const r = btn.getBoundingClientRect();
-      return {
-        x: maxX > CTRL_MARGIN ? (r.left - CTRL_MARGIN) / (maxX - CTRL_MARGIN) : 0,
-        y: maxY > CTRL_MARGIN ? (r.top - CTRL_MARGIN) / (maxY - CTRL_MARGIN) : 0
-      };
-    };
-    placeFromRatio();
-    return {
-      ratioFromPx,
-      placeFromRatio,
-      getCenter,
-      setPx,
-      range,
-      ratio
-    };
-  }
-  function setDndBehavior(btn, position, onTap, onMoveStart, onMoveEnd) {
-    let start = null;
-    let dragging = false;
-    let justDragged = false;
-    const pointerDownHandler = (e) => {
-      if (e.button !== 0) return;
-      btn.setPointerCapture(e.pointerId);
-      const r = btn.getBoundingClientRect();
-      start = { px: e.clientX, py: e.clientY, left: r.left, top: r.top };
-      dragging = false;
-    };
-    const startDrag = (e) => {
-      if (!start) return;
-      const dx = e.clientX - start.px;
-      const dy = e.clientY - start.py;
-      if (!dragging && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
-      dragging = true;
-      btn.classList.add(CNS.dragging);
-      position.setPx(start.left + dx, start.top + dy);
-      onMoveStart?.();
-    };
-    const endDrag = (e) => {
-      if (!start) return;
-      if (btn.hasPointerCapture(e.pointerId))
-        btn.releasePointerCapture(e.pointerId);
-      start = null;
-      if (!dragging) return;
-      dragging = false;
-      justDragged = true;
-      btn.classList.remove(CNS.dragging);
+  var MenuIcon = class {
+    cleanAdjust;
+    style;
+    iconBtn;
+    ratio = { x: 1, y: 0.75 };
+    moveTarget = { left: 0, top: 0 };
+    opts;
+    start = null;
+    dragging = false;
+    justDragged = false;
+    constructor(opts) {
+      this.opts = opts;
+      const style = document.createElement("style");
       {
-        const { maxX } = position.range();
-        const r = btn.getBoundingClientRect();
-        const toLeft = r.left + CTRL_ICON_SIZE / 2 < window.innerWidth / 2;
-        btn.classList.add(CNS.snapping);
-        position.setPx(toLeft ? CTRL_MARGIN : maxX, r.top);
-        setTimeout(() => btn.classList.remove(CNS.snapping), 200);
-        position.ratio = { ...position.ratioFromPx(), x: toLeft ? 0 : 1 };
+        style.textContent = icon_default;
       }
-      onMoveEnd?.(position.ratio);
-    };
-    btn.addEventListener("pointerdown", pointerDownHandler);
-    btn.addEventListener("pointermove", startDrag);
-    btn.addEventListener("pointerup", endDrag);
-    btn.addEventListener("pointercancel", endDrag);
-    btn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      if (dragging) return;
-      if (justDragged) {
-        justDragged = false;
-        return;
+      const btn = document.createElement("button");
+      {
+        btn.type = "button";
+        btn.className = CNS.button;
+        btn.style.setProperty("--menu-icon-size", `${MENU_ICON_SIZE}px`);
+        btn.tabIndex = -1;
+        btn.addEventListener("mousedown", (e) => e.preventDefault());
+        btn.setAttribute("aria-keyshortcuts", "Alt+Shift+X");
+        btn.setAttribute("aria-label", "\u5E83\u544A\u306E\u9589\u3058\u308B\u30DC\u30BF\u30F3\u3092\u63A2\u3059");
+        btn.innerHTML = RETICLE_ICON;
       }
-      onTap();
-    });
-  }
-  function setAdjustOnResize(btn, position) {
-    const onResize = () => position.placeFromRatio();
-    const onFullscreen = () => {
-      btn.hidden = !!document.fullscreenElement;
-    };
-    window.addEventListener("resize", onResize);
-    document.addEventListener("fullscreenchange", onFullscreen);
-    return () => {
-      window.removeEventListener("resize", onResize);
-      document.removeEventListener("fullscreenchange", onFullscreen);
-    };
-  }
+      this.style = style;
+      this.iconBtn = btn;
+      this.opts.root.append(style, btn);
+      if (this.opts.initial) this.ratio = this.opts.initial;
+      this.placeFromRatio();
+      this.setDndBehavior();
+      this.cleanAdjust = this.setAdjustOnResize();
+    }
+    setVisible(visible) {
+      this.iconBtn.hidden = !visible;
+    }
+    destroy() {
+      this.cleanAdjust();
+      this.style.remove();
+      this.iconBtn.remove();
+    }
+    range() {
+      return {
+        maxX: window.innerWidth - MENU_ICON_SIZE - MENU_MARGIN,
+        maxY: window.innerHeight - MENU_ICON_SIZE - MENU_MARGIN
+      };
+    }
+    placeFromPx(left, top) {
+      const { maxX, maxY } = this.range();
+      this.moveTarget = {
+        left: clamp(left, MENU_MARGIN, maxX),
+        top: clamp(top, MENU_MARGIN, maxY)
+      };
+      this.iconBtn.style.left = `${this.moveTarget.left}px`;
+      this.iconBtn.style.top = `${this.moveTarget.top}px`;
+    }
+    getCenter() {
+      return {
+        x: this.moveTarget.left + MENU_ICON_SIZE / 2,
+        y: this.moveTarget.top + MENU_ICON_SIZE / 2
+      };
+    }
+    /** 割合からpxを算出して位置を変更 */
+    placeFromRatio() {
+      const { maxX, maxY } = this.range();
+      this.placeFromPx(
+        MENU_MARGIN + this.ratio.x * (maxX - MENU_MARGIN),
+        MENU_MARGIN + this.ratio.y * (maxY - MENU_MARGIN)
+      );
+    }
+    setDndBehavior() {
+      const onPointerDown = (e) => {
+        if (e.button !== 0) return;
+        this.justDragged = false;
+        this.iconBtn.setPointerCapture(e.pointerId);
+        this.start = {
+          px: e.clientX,
+          py: e.clientY,
+          left: this.moveTarget.left,
+          top: this.moveTarget.top
+        };
+        this.dragging = false;
+      };
+      const onPointerMove = (e) => {
+        if (!this.start) return;
+        const dx = e.clientX - this.start.px;
+        const dy = e.clientY - this.start.py;
+        if (!this.dragging) {
+          if (Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+          this.dragging = true;
+          this.iconBtn.classList.add(CNS.dragging);
+          this.opts.onDragStart?.();
+        }
+        this.placeFromPx(this.start.left + dx, this.start.top + dy);
+      };
+      const endDrag = (e) => {
+        if (!this.start) return;
+        if (this.iconBtn.hasPointerCapture(e.pointerId))
+          this.iconBtn.releasePointerCapture(e.pointerId);
+        this.start = null;
+        if (!this.dragging) return;
+        this.dragging = false;
+        this.justDragged = true;
+        this.iconBtn.classList.remove(CNS.dragging);
+        {
+          const { maxX, maxY } = this.range();
+          const { left, top } = this.moveTarget;
+          const toLeft = left + MENU_ICON_SIZE / 2 < window.innerWidth / 2;
+          this.iconBtn.classList.add(CNS.snapping);
+          this.placeFromPx(toLeft ? MENU_MARGIN : maxX, top);
+          setTimeout(() => this.iconBtn.classList.remove(CNS.snapping), 200);
+          this.ratio = {
+            x: toLeft ? 0 : 1,
+            y: maxY > MENU_MARGIN ? (top - MENU_MARGIN) / (maxY - MENU_MARGIN) : 0
+            // 画面の縦幅が狭すぎる場合は、上端に吸い付かせる
+          };
+        }
+        this.opts.onDragEnd?.(this.ratio);
+      };
+      this.iconBtn.addEventListener("pointerdown", onPointerDown);
+      this.iconBtn.addEventListener("pointermove", onPointerMove);
+      this.iconBtn.addEventListener("pointerup", endDrag);
+      this.iconBtn.addEventListener("pointercancel", endDrag);
+      this.iconBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (this.dragging) return;
+        if (this.justDragged) {
+          this.justDragged = false;
+          return;
+        }
+        this.opts.onTap();
+      });
+    }
+    /**
+     * 画面の変化への対応を設定する
+     * @returns イベントリスナー解除用の関数
+     *
+     */
+    setAdjustOnResize() {
+      const onResize = () => {
+        this.placeFromRatio();
+        this.opts.onResize?.();
+      };
+      const onFullscreen = () => {
+        this.iconBtn.hidden = !!document.fullscreenElement;
+      };
+      window.addEventListener("resize", onResize);
+      document.addEventListener("fullscreenchange", onFullscreen);
+      return () => {
+        window.removeEventListener("resize", onResize);
+        document.removeEventListener("fullscreenchange", onFullscreen);
+      };
+    }
+  };
 
-  // src/ui/controler/menu.css
-  var menu_default = ".menu{position:fixed;width:0;height:0;pointer-events:none}.action-btn{--action-btn-size: 60px;position:absolute;margin:calc(-.5 * var(--action-btn-size)) 0 0 calc(-.5 * var(--action-btn-size));left:0;top:0;width:var(--action-btn-size);height:var(--action-btn-size);padding:1px;box-sizing:border-box;border-radius:50%;border:2px solid gray;background:#000;color:#fff;font-family:Arial Black,sans-serif;font-weight:700;font-size:calc(var(--action-btn-size) * .3);cursor:pointer;-webkit-tap-highlight-color:transparent;transform:rotate(var(--action-btn-angle)) translate(0) scale(.3);opacity:0;pointer-events:none;transition:transform .25s cubic-bezier(.3,1.4,.5,1),opacity .2s,scale .2s cubic-bezier(.3,1.4,.5,1)}.action-btn.action-btn-fire{background-color:#000;color:#ff3f35;border:2px solid #ff3f35;font-size:calc(var(--action-btn-size) * .45);--fire-btn-size: calc(var(--action-btn-size) * 1.6);width:var(--fire-btn-size);height:var(--fire-btn-size);margin:calc(-.5 * var(--fire-btn-size)) 0 0 calc(-.5 * var(--fire-btn-size))}.action-btn:hover,.action-btn:focus-visible{scale:1.2}.action-btn:active{scale:1}.menu.open .action-btn:not(.action-btn-fire){transform:rotate(var(--action-btn-angle)) translate(var(--fan-radius)) scale(1);opacity:1;pointer-events:auto}.menu.open .action-btn.action-btn-fire{transform:rotate(var(--action-btn-angle)) translate(calc(var(--fan-radius) + (var(--fire-btn-size) - var(--action-btn-size)) / 2)) scale(1);opacity:1;pointer-events:auto}.action-btn-inner{display:grid;place-items:center;width:100%;height:100%;transform:rotate(calc(-1 * var(--action-btn-angle)))}.menu.open .action-btn:nth-child(2){transition-delay:.03s}.menu.open .action-btn:nth-child(3){transition-delay:.06s}@media(prefers-reduced-motion:reduce){.action-btn{transition:opacity .15s}}\n";
+  // src/ui/menu/action.css
+  var action_default = ".action-menu{position:fixed;width:0;height:0;pointer-events:none}.action-btn{--action-btn-size: 60px;position:absolute;margin:calc(-.5 * var(--action-btn-size)) 0 0 calc(-.5 * var(--action-btn-size));left:0;top:0;width:var(--action-btn-size);height:var(--action-btn-size);padding:1px;box-sizing:border-box;border-radius:50%;border:2px solid gray;background:#000;color:#fff;font-family:Arial Black,sans-serif;font-weight:700;font-size:calc(var(--action-btn-size) * .3);cursor:pointer;-webkit-tap-highlight-color:transparent;transform:rotate(var(--action-btn-angle)) translate(0) scale(.3);opacity:0;pointer-events:none;transition:transform .2s cubic-bezier(.58,-.62,.82,1.98),opacity .1s linear .16s,scale .2s ease-out}.action-menu.open .action-btn{transition:transform .25s cubic-bezier(.3,1.4,.5,1),opacity .2s,scale .2s cubic-bezier(.3,1.4,.5,1)}.action-btn.action-btn-fire{background-color:#000;color:#ff3f35;border:2px solid #ff3f35;font-size:calc(var(--action-btn-size) * .45);--fire-btn-size: calc(var(--action-btn-size) * 1.6);width:var(--fire-btn-size);height:var(--fire-btn-size);margin:calc(-.5 * var(--fire-btn-size)) 0 0 calc(-.5 * var(--fire-btn-size))}.action-btn:hover,.action-btn:focus-visible{scale:1.2}.action-btn:active{scale:1}.action-menu.open .action-btn:not(.action-btn-fire){transform:rotate(var(--action-btn-angle)) translate(var(--fan-radius)) scale(1);opacity:1;pointer-events:auto}.action-menu.open .action-btn.action-btn-fire{transform:rotate(var(--action-btn-angle)) translate(calc(var(--fan-radius) + (var(--fire-btn-size) - var(--action-btn-size)) / 2)) scale(1);opacity:1;pointer-events:auto}.action-btn-inner{display:grid;place-items:center;width:100%;height:100%;transform:rotate(calc(-1 * var(--action-btn-angle)))}.action-menu.open .action-btn:nth-child(2){transition-delay:.03s}.action-menu.open .action-btn:nth-child(3){transition-delay:.06s}@media(prefers-reduced-motion:reduce){.action-btn{transition:opacity .15s,transform 0s .15s}.action-menu.open .action-btn{transition:opacity .15s}}\n";
 
-  // src/ui/controler/menu.ts
+  // src/ui/menu/action.ts
   var SPREAD_DEG = {
     corner: 100,
     side: 160
   };
   var ACTION_BTN_SIZE = 48;
   var FIRE_BTN_RATIO = 1.5;
-  var FAN_RADIUS = CTRL_ICON_SIZE / 2 + ACTION_BTN_SIZE * FIRE_BTN_RATIO / 2 + 4;
+  var FAN_RADIUS = MENU_ICON_SIZE / 2 + ACTION_BTN_SIZE * FIRE_BTN_RATIO / 2 + 4;
   var CNS2 = {
-    menu: "menu",
+    actionMenu: "action-menu",
     open: "open",
     actionBtn: "action-btn",
     actionBtnInner: "action-btn-inner"
   };
-  function createMenu(opts) {
+  function createActionMenu(opts) {
     const style = document.createElement("style");
-    style.textContent = menu_default;
+    style.textContent = action_default;
     opts.root.appendChild(style);
-    const menu = document.createElement("div");
-    menu.className = CNS2.menu;
-    menu.style.setProperty("--fan-radius", `${FAN_RADIUS}px`);
-    opts.root.appendChild(menu);
+    const actionMenu = document.createElement("div");
+    actionMenu.className = CNS2.actionMenu;
+    actionMenu.style.setProperty("--fan-radius", `${FAN_RADIUS}px`);
+    opts.root.appendChild(actionMenu);
     const actionBtns = opts.actions.map(
       (action) => createActionBtn({
-        root: menu,
+        root: actionMenu,
         ...action,
         onClick: () => {
           action.onClick();
@@ -724,26 +1122,26 @@
     layout();
     return {
       setOpen(open) {
-        menu.classList.toggle(CNS2.open, open);
+        actionMenu.classList.toggle(CNS2.open, open);
       },
       isOpen() {
-        return menu.classList.contains(CNS2.open);
+        return actionMenu.classList.contains(CNS2.open);
       },
       setCenter(x, y) {
-        menu.style.left = `${x}px`;
-        menu.style.top = `${y}px`;
+        actionMenu.style.left = `${x}px`;
+        actionMenu.style.top = `${y}px`;
       },
-      updateMenuDirection(angleDeg) {
+      updateActionMenuDirection(angleDeg) {
         direction = simplifyAngle(angleDeg);
         layout();
       },
-      updateMenuSpreadType(type) {
+      updateActionMenuSpreadType(type) {
         spread = type;
         layout();
       },
       destroy() {
         actionBtns.forEach((btn) => btn.destroy());
-        menu.remove();
+        actionMenu.remove();
         style.remove();
       }
     };
@@ -780,77 +1178,93 @@
     };
   }
 
-  // src/ui/controler/index.ts
-  function createControler(opts) {
-    const menu = createMenu({
-      root: opts.root,
-      actions: opts.actions
-    });
-    let opening = false;
-    const openMenu = async () => {
-      if (menu.isOpen() || opening) return;
-      opening = true;
-      try {
-        const canOpen = await opts.beforeOpen?.() ?? true;
-        if (!canOpen) return;
-        syncMenu(icon, menu);
-        menu.setOpen(true);
-        opts.onOpen?.();
-      } finally {
-        opening = false;
-      }
+  // src/ui/menu/index.ts
+  var MenuManager = class {
+    actionMenu;
+    icon;
+    opening = false;
+    // 連打による二重Openを防ぐためのフラグ
+    constructor(opts) {
+      this.actionMenu = createActionMenu({
+        root: opts.root,
+        actions: opts.actions
+      });
+      this.icon = new MenuIcon({
+        root: opts.root,
+        // void は 関数の返り値を無視して強制的にundefinedにする演算子
+        onTap: () => opts.onTapIcon(this.actionMenu.isOpen()),
+        onDragStart: () => opts.onDragStart(),
+        onResize: () => this.syncMenu()
+      });
+    }
+    open = () => {
+      if (this.actionMenu.isOpen() || this.opening) return;
+      this.opening = true;
+      this.syncMenu();
+      this.actionMenu.setOpen(true);
+      this.opening = false;
     };
-    const closeMenu = () => {
-      if (!menu.isOpen()) return;
-      menu.setOpen(false);
-      opts.onClose?.();
+    close = () => {
+      if (!this.actionMenu.isOpen()) return;
+      this.actionMenu.setOpen(false);
     };
-    const icon = createCtrlIcon({
-      root: opts.root,
-      // void は 関数の返り値を無視して強制的にundefinedにする演算子
-      onTap: () => menu.isOpen() ? closeMenu() : void openMenu(),
-      onMoveStart: () => {
-        if (menu.isOpen()) {
-          closeMenu();
-        }
-      }
-    });
-    syncMenu(icon, menu);
-    return {
-      tryOpen: openMenu,
-      close: closeMenu,
-      isOpen: () => menu.isOpen(),
-      setVisible(visible) {
-        icon.setVisible(visible);
-        menu.setOpen(false);
-      },
-      destroy() {
-        icon.destroy();
-        menu.destroy();
-      }
+    isOpen = () => this.actionMenu.isOpen();
+    setVisible = (visible) => {
+      this.icon.setVisible(visible);
+      this.actionMenu.setOpen(false);
     };
-  }
-  function syncMenu(icon, menu) {
-    const r = icon.getCenter();
-    const iconX = r.x;
-    const iconY = r.y;
-    menu.setCenter(iconX, iconY);
-    menu.updateMenuDirection(
-      Math.atan2(innerHeight / 2 - iconY, innerWidth / 2 - iconX) * 180 / Math.PI
-    );
-    menu.updateMenuSpreadType(
-      iconY < 120 || iconY > innerHeight - 120 ? "corner" : "side"
-    );
-  }
+    destroy = () => {
+      this.icon.destroy();
+      this.actionMenu.destroy();
+    };
+    syncMenu() {
+      const r = this.icon.getCenter();
+      const iconX = r.x;
+      const iconY = r.y;
+      this.actionMenu.setCenter(iconX, iconY);
+      this.actionMenu.updateActionMenuDirection(
+        Math.atan2(innerHeight / 2 - iconY, innerWidth / 2 - iconX) * 180 / Math.PI
+      );
+      this.actionMenu.updateActionMenuSpreadType(
+        iconY < 120 || iconY > innerHeight - 120 ? "corner" : "side"
+      );
+    }
+  };
 
   // src/ui/host.ts
   var MAX_Z = 2147483647;
   function createUiHost() {
+    const HOST_STYLE = [
+      "position: fixed",
+      "inset: 0",
+      "width: 100%",
+      "height: 100%",
+      "margin: 0",
+      "padding: 0",
+      "border: none",
+      "background: transparent",
+      "overflow: visible",
+      `z-index: ${MAX_Z}`,
+      "pointer-events: none"
+    ].join(";");
     const host = document.createElement("div");
     host.setAttribute("data-close-sniper", "");
-    host.style.cssText = `position:fixed; inset:0; z-index:${MAX_Z}; pointer-events:none;`;
+    host.style.cssText = HOST_STYLE;
     const root = host.attachShadow({ mode: "open" });
     document.documentElement.appendChild(host);
+    let usePopover = typeof host.showPopover === "function";
+    const raise = () => {
+      if (!usePopover) return;
+      try {
+        host.setAttribute("popover", "manual");
+        if (host.matches(":popover-open")) host.hidePopover();
+        host.showPopover();
+      } catch {
+        usePopover = false;
+        host.removeAttribute("popover");
+      }
+    };
+    raise();
     return {
       appendChild(el) {
         root.appendChild(el);
@@ -860,7 +1274,8 @@
       },
       destroy() {
         host.remove();
-      }
+      },
+      raise
     };
   }
 
@@ -908,6 +1323,7 @@
     const logo = document.createElement("span");
     logo.classList.add("logo-on-toast");
     logo.innerHTML = RETICLE_ICON;
+    opt.root.querySelectorAll(".toast").forEach((el) => el.remove());
     toast.appendChild(logo);
     opt.root.appendChild(toast);
     setTimeout(() => {
@@ -984,66 +1400,82 @@
     }
   };
 
-  // src/app/candidate-marker.css
-  var candidate_marker_default = ".close-sniper-candidate{outline:4px solid #f0cc00!important;outline-offset:2px!important;box-shadow:0 0 0 10px #000!important}\n";
-
-  // src/app/closeCandidatesManager.ts
-  var CloseCandidatesManager = class {
+  // src/app/CandidatesManager.ts
+  var CandidatesManager = class {
+    provider;
     candidates = null;
     focusedIdx = 0;
-    onClearCandidates = null;
-    onAfterRefresh = null;
     onSetFocus = null;
-    constructor({
-      refreshOnInit = false,
-      onClearCandidates,
-      onAfterRefresh,
-      onSetFocus: onChangeFocus
+    refreshing = null;
+    generation = 0;
+    // 検索の世代。検索中に古い検索が終わった場合は無視するために使う
+    constructor(provider, {
+      onSetFocus
     } = {}) {
-      this.onClearCandidates = onClearCandidates ?? null;
-      this.onAfterRefresh = onAfterRefresh ?? null;
-      this.onSetFocus = onChangeFocus ?? null;
-      if (refreshOnInit) this.refreshCandidates();
+      this.provider = provider;
+      this.onSetFocus = onSetFocus ?? null;
     }
-    /*** 検索または候補を更新する
-     * @param shouldExclude 候補を除外する関数。trueを返すと除外される
-     * @return 見つかった候補の数
+    /**
+     *
+     * @param opts
+     * @returns 見つかった候補の数を返す。検索中なら、実行中の検索と同じ結果を返す。取り消されたときはnullを返す
      */
-    refreshCandidates(shouldExclude) {
-      this.clearCandidates();
-      const rawList = findCloseCandidatesDeep();
-      const cList = shouldExclude ? rawList.filter((c) => !shouldExclude(c)) : rawList;
-      if (cList.length === 0) return 0;
-      this.candidates = cList;
+    refresh(opts) {
+      if (this.refreshing) return this.refreshing;
+      const p = this._refresh(opts).finally(() => {
+        if (this.refreshing === p) this.refreshing = null;
+      });
+      this.refreshing = p;
+      return p;
+    }
+    async _refresh(opts) {
+      this.clear();
+      const gen = ++this.generation;
+      const list = await this.provider.fetch(opts);
+      if (gen !== this.generation) return null;
+      this.candidates = list.sort((a, b) => b.score - a.score);
+      this.provider.setHighlight(true);
       this.focusedIdx = 0;
-      this.onAfterRefresh?.(this.candidates);
-      this.onSetFocus?.(this.focusedCandidate);
+      this.focus(this.focusedCandidate);
       return this.candidates.length;
     }
-    clearCandidates() {
+    focus(c) {
+      this.provider.focus(c);
+      this.onSetFocus?.(c);
+    }
+    /** 検索結果を破棄する。検索中のPromiseがあれば取り消す */
+    clear() {
+      this.generation++;
+      this.refreshing = null;
+      this.provider.clear();
       if (!this.candidates) return;
-      this.onClearCandidates?.(this.candidates);
+      this.focus(null);
       this.candidates = null;
       this.focusedIdx = 0;
     }
     /*** 現在の候補の中で、次の候補にフォーカスを移す
      * @return フォーカスされた候補、candidatesが空ならnull
      */
-    setFocusToNextCandidate() {
+    next() {
       if (!this.candidates) return null;
       const lastIdx = this.candidates.length - 1;
       const nextIdx = this.focusedIdx + 1;
       this.focusedIdx = nextIdx > lastIdx ? 0 : nextIdx;
+      this.provider.focus(this.focusedCandidate);
       this.onSetFocus?.(this.focusedCandidate);
       return this.focusedCandidate;
     }
-    setFocusToPrevCandidate() {
+    prev() {
       if (!this.candidates) return null;
       const lastIdx = this.candidates.length - 1;
       const prevIdx = this.focusedIdx - 1;
       this.focusedIdx = prevIdx < 0 ? lastIdx : prevIdx;
+      this.provider.focus(this.focusedCandidate);
       this.onSetFocus?.(this.focusedCandidate);
       return this.focusedCandidate;
+    }
+    fire(c) {
+      return this.provider.fire(c);
     }
     get focusedCandidate() {
       return this.candidates?.[this.focusedIdx] ?? null;
@@ -1056,6 +1488,10 @@
     }
     get hasCandidates() {
       return this.candidates !== null && this.candidates.length > 0;
+    }
+    destroy() {
+      this.clear();
+      this.provider.destroy();
     }
   };
 
@@ -1085,14 +1521,10 @@
     }
     /** 要素の中心を、トップのビューポート座標で返す（iframeの入れ子にも対応） */
     elemCenter(c) {
-      const elem = c.elem;
-      if (!elem.isConnected) return null;
-      const r = elem.getBoundingClientRect();
-      let x = r.left + r.width / 2;
-      let y = r.top + r.height / 2;
-      const offset = frameOffset(c.frames);
-      x += offset.x;
-      y += offset.y;
+      const r = c.getRect();
+      if (!r) return null;
+      const x = r.x + r.width / 2;
+      const y = r.y + r.height / 2;
       return { x, y };
     }
     /** 要素の位置を追跡し、照準を更新する
@@ -1122,45 +1554,23 @@
     }
   };
 
-  // src/app/closeSniperLite.ts
-  var CloseSniperLite = class {
+  // src/app/CloseSniper.ts
+  var CloseSniper = class {
     uiHost;
-    ctrl;
+    mm;
     rm;
     // rmの処理はすべてccmのハンドラ内で行うようにする
-    ccm;
     km;
-    firedElems = /* @__PURE__ */ new WeakSet();
+    cm;
     onDestroy;
-    mode;
-    // 最後のdestroyの全数調査で確実にremoveするために、weakmapではなく普通のmapで保持する。
-    // todo:ただこの仕事は、別のクラスに委譲することも考えて。ちょっと抱え込みすぎ
-    styleInjectedDocMap = /* @__PURE__ */ new Map();
     // 二重終了防止フラグ
-    finished = false;
     destroyed = false;
-    constructor({ onDestroy: onDestroy2, mode } = {}) {
+    constructor({ provider, onDestroy: onDestroy2, autoStart = false }) {
       this.onDestroy = onDestroy2 ?? (() => {
       });
-      this.mode = mode ?? "lite";
       this.uiHost = createUiHost();
       this.rm = new ReticleManager();
-      this.ccm = new CloseCandidatesManager({
-        refreshOnInit: false,
-        // 以下のハンドラはアロー関数でないとthisの対象がCloseSniperにならないので注意
-        onAfterRefresh: (candidates) => {
-          this.refreshStyleInjectedDocs();
-          candidates.forEach((c) => {
-            this.injectStyles(c.elem.ownerDocument);
-            c.elem.classList.add("close-sniper-candidate");
-          });
-        },
-        onClearCandidates: (candidates) => {
-          candidates.forEach((c) => {
-            c.elem.classList.remove("close-sniper-candidate");
-          });
-          this.rm.clear();
-        },
+      this.cm = new CandidatesManager(provider, {
         onSetFocus: (candidate) => {
           if (candidate) {
             this.rm.setTarget(candidate, this.uiHost.root);
@@ -1172,8 +1582,8 @@
       this.km = new KeyboardManager({
         isActivateKey: (e) => e.altKey && e.shiftKey && e.code === "KeyX",
         // Alt+Shift+X
-        onActivateKey: () => this.ctrl.tryOpen(),
-        onDeactivateKey: () => this.ctrl.close(),
+        onActivateKey: () => void this.readyAndAim(),
+        onDeactivateKey: () => this.standDown(),
         keyMap: {
           ArrowRight: () => this.nextCandidate(),
           ArrowUp: () => this.prevCandidate(),
@@ -1183,22 +1593,15 @@
           KeyH: () => this.prevCandidate(),
           KeyK: () => this.prevCandidate(),
           KeyJ: () => this.nextCandidate(),
-          Enter: () => this.fire(),
-          NumpadEnter: () => this.fire(),
-          Space: () => this.fire()
+          Enter: () => void this.fire(),
+          NumpadEnter: () => void this.fire(),
+          Space: () => void this.fire()
         }
       });
-      this.ctrl = createControler({
+      this.mm = new MenuManager({
         root: this.uiHost.root,
-        beforeOpen: () => this.searchCandidates(),
-        onOpen: () => {
-          this.km.activate();
-        },
-        onClose: () => {
-          this.km.deactivate();
-          this.ccm.clearCandidates();
-          this.quickFinish();
-        },
+        onTapIcon: (isOpen) => void (isOpen ? this.standDown() : this.readyAndAim()),
+        onDragStart: () => this.standDown(),
         actions: [
           {
             text: "prev",
@@ -1208,7 +1611,7 @@
           {
             text: "FIRE!",
             className: "action-btn-fire",
-            onClick: () => this.fire()
+            onClick: () => void this.fire()
           },
           {
             text: "next",
@@ -1217,118 +1620,291 @@
           }
         ]
       });
-    }
-    start() {
-      if (this.mode === "quick") {
-        return void this.ctrl.tryOpen();
-      }
-      this.litePopToast("\u60AA\u8CEA\u306A\u5E83\u544A\u306B\u5BFE\u3057\u3066\u5F37\u70C8\u306A\u4E0D\u6E80\u3068\u65AD\u56FA\u305F\u308B\u53CD\u5BFE\u3092\u8868\u660E");
-    }
-    injectStyles(doc = document) {
-      const existing = this.styleInjectedDocMap.get(doc);
-      if (existing?.isConnected) return;
-      const container = doc.head ?? doc.documentElement ?? doc.body;
-      if (!container) return;
-      const style = doc.createElement("style");
-      style.textContent = candidate_marker_default;
-      container.appendChild(style);
-      this.styleInjectedDocMap.set(doc, style);
-    }
-    /**
-     * WeakMapではないので、定期的に破棄されたやつがいないか確認してクリーンに保つ
-     */
-    refreshStyleInjectedDocs() {
-      for (const [doc, style] of this.styleInjectedDocMap) {
-        if (!style.isConnected || !doc.defaultView) {
-          style.remove();
-          this.styleInjectedDocMap.delete(doc);
-        }
-      }
+      if (autoStart) void this.readyAndAim();
     }
     /**
      * ページ内の候補を検索する
      * @returns 候補が見つかった場合はtrue、見つからなかった場合はfalse
      */
-    searchCandidates() {
-      this.ccm.refreshCandidates();
-      this.firedElems = /* @__PURE__ */ new WeakSet();
-      if (this.ccm.hasCandidates) {
-        popToast({
-          root: this.uiHost.root,
-          msg: `\u5019\u88DC\u3092 ${this.ccm.candidateCount}\u4EF6 \u898B\u3064\u3051\u307E\u3057\u305F`
-        });
-        console.table(
-          this.ccm.allCandidates?.map((c) => ({
-            tag: c.elem.tagName,
-            score: c.score,
-            reason: c.reasons.join(", "),
-            elem: c.elem,
-            text: c.elem.innerText
-          }))
-        );
-        return true;
-      }
-      const msg = "\u5019\u88DC\u304C\u898B\u3064\u304B\u308A\u307E\u305B\u3093\u3067\u3057\u305F";
-      this.quickFinish(msg);
-      this.litePopToast(msg);
-      return false;
+    async searchCandidates() {
+      const found = await this.cm.refresh();
+      if (found === null) return false;
+      popToast({
+        root: this.uiHost.root,
+        msg: found > 0 ? `\u5019\u88DC\u3092 ${found}\u4EF6 \u898B\u3064\u3051\u307E\u3057\u305F` : "\u5019\u88DC\u304C\u898B\u3064\u304B\u308A\u307E\u305B\u3093\u3067\u3057\u305F"
+      });
+      console.table(
+        this.cm.allCandidates?.map((c) => ({
+          score: c.score,
+          reason: c.reasons.join(", ")
+        }))
+      );
+      return found > 0;
     }
     nextCandidate() {
-      this.ccm.setFocusToNextCandidate();
+      this.cm.next();
     }
     prevCandidate() {
-      this.ccm.setFocusToPrevCandidate();
+      this.cm.prev();
     }
-    fire() {
-      const candidates = this.ccm.focusedCandidate;
-      if (candidates) {
-        fire(candidates.elem);
-        this.firedElems.add(candidates.elem);
-      }
-      if (this.ccm.refreshCandidates((c) => this.firedElems.has(c.elem)) > 0)
-        return;
-      const msg = "\u3059\u3079\u3066\u306E\u5019\u88DC\u306B\u75DB\u6483\u3092\u4E0E\u3048\u307E\u3057\u305F";
-      this.quickFinish(msg);
-      this.ctrl.close();
-      this.litePopToast(msg);
+    async readyAndAim() {
+      this.uiHost.raise();
+      const shouldOpen = await this.searchCandidates();
+      if (!shouldOpen) return;
+      this.km.activate();
+      this.mm.open();
     }
-    quickFinish(msg) {
-      if (this.mode !== "quick" || this.finished) return;
-      this.finished = true;
-      this.ctrl.setVisible(false);
+    standDown() {
+      this.cm.clear();
+      this.rm.clear();
       this.km.deactivate();
-      const msgMs = msg ? 3e3 : 0;
-      if (msg) popToast({ root: this.uiHost.root, msg, durationMs: msgMs });
-      setTimeout(() => this.destroy(), msgMs);
+      this.mm.close();
     }
-    litePopToast(msg) {
-      if (this.mode !== "lite") return;
-      popToast({ root: this.uiHost.root, msg });
+    async fire() {
+      const candidates = this.cm.focusedCandidate;
+      if (!candidates) return;
+      await this.cm.fire(candidates);
+      this.uiHost.raise();
+      const count = await this.cm.refresh({ excludeFired: true });
+      if (count === null) return;
+      if (count > 0) return;
+      this.standDown();
+      popToast({
+        root: this.uiHost.root,
+        msg: "\u3059\u3079\u3066\u306E\u5019\u88DC\u306B\u75DB\u6483\u3092\u4E0E\u3048\u307E\u3057\u305F"
+      });
     }
     destroy() {
       if (this.destroyed) return;
       this.destroyed = true;
-      this.ctrl.destroy();
+      this.mm.destroy();
       this.rm.clear();
-      this.ccm.clearCandidates();
+      this.cm.destroy();
       this.km.destroy();
       this.uiHost.destroy();
-      this.styleInjectedDocMap.forEach((style) => style.remove());
-      this.styleInjectedDocMap.clear();
       this.onDestroy();
     }
   };
 
-  // src/entry/chrome.ts
-  var KEY = "__closeSniperLite";
-  var instance = window[KEY];
-  var onDestroy = () => {
-    delete window[KEY];
+  // src/transport/frameChildrenLink.ts
+  var FrameChildrenLink = class {
+    win;
+    listeners = /* @__PURE__ */ new Set();
+    /** agentId → その FrameAgent がいる方向の直下の iframe(click / focus の転送先) */
+    routes = /* @__PURE__ */ new Map();
+    /** candidateId → 中継した候補の記録 */
+    relayed = /* @__PURE__ */ new Map();
+    /** 子フレームから届いた報告をリスナーに通知する */
+    notifyListeners = (r) => this.listeners.forEach((cb) => cb(r));
+    constructor(win) {
+      this.win = win;
+      this.win.addEventListener("message", this.onMessage);
+    }
+    /** 下(子フレーム)から報告が届いたときに呼んでほしい関数を、ChildrenLink に預けておくための窓口 */
+    onReport(cb) {
+      this.listeners.add(cb);
+      return () => this.listeners.delete(cb);
+    }
+    destroy() {
+      this.win.removeEventListener("message", this.onMessage);
+      this.listeners.clear();
+      this.routes.clear();
+      this.relayed.clear();
+    }
+    //****************
+    // *下方向の送信 =>
+    //****************
+    send(cmd) {
+      if (cmd.type === "search-start" || cmd.type === "search-end") {
+        this.routes.clear();
+        this.relayed.clear();
+      }
+      const targetAgent = (cmd2) => {
+        if (cmd2.type === "click") return cmd2.agentId;
+        if (cmd2.type === "focus") return cmd2.agentId;
+        return null;
+      };
+      const targetAgentId = targetAgent(cmd);
+      if (targetAgentId !== null) {
+        const via = this.routes.get(targetAgentId);
+        if (via?.isConnected) this.postTo(via, cmd);
+        if (cmd.type === "focus") this.broadcastExcept(cmd, via);
+        return;
+      }
+      this.broadcastExcept(cmd);
+    }
+    postTo(iframe, cmd) {
+      const msg = {
+        namespace: WIRE_NAMESPACE,
+        ver: PROTOCOL_VERSION,
+        dir: "down",
+        cmd
+      };
+      iframe.contentWindow?.postMessage(msg, "*");
+    }
+    broadcastExcept(cmd, except) {
+      for (const f of this.win.document.querySelectorAll("iframe")) {
+        if (f !== except) this.postTo(f, cmd);
+      }
+    }
+    //****************
+    // *下方向の送信 <=
+    //****************
+    // ****************
+    // *下方向からの受信 =>
+    // ****************
+    onMessage = (e) => {
+      if (!isWireMessage(e.data) || e.data.dir !== "up") return;
+      const via = this.findChildIframe(e.source);
+      if (!via) return;
+      const r = e.data.report;
+      switch (r.type) {
+        case "candidates": {
+          const off = frameOffset([via]);
+          if (!off) return;
+          const candidates = [];
+          this.routes.set(r.agentId, via);
+          for (const c of r.candidates) {
+            this.routes.set(c.agentId, via);
+            const entry = { via, rectInFrame: c.adjustedRect };
+            this.relayed.set(c.candidateId, entry);
+            candidates.push({
+              ...c,
+              adjustedRect: addOffset(c.adjustedRect, off),
+              getRect: () => {
+                if (!entry.via.isConnected) return null;
+                const o = frameOffset([entry.via]);
+                return o ? addOffset(entry.rectInFrame, o) : null;
+              }
+            });
+          }
+          this.notifyListeners({ ...r, candidates });
+          break;
+        }
+        case "rect-update": {
+          const entry = this.relayed.get(r.candidateId);
+          if (!entry) return;
+          entry.rectInFrame = r.rect;
+          const off = frameOffset([via]);
+          if (off) this.notifyListeners({ ...r, rect: addOffset(r.rect, off) });
+          break;
+        }
+        case "click-result":
+          this.notifyListeners(r);
+      }
+    };
+    /** event.source と一致する contentWindow を持つ**直下** の iframe を探す */
+    findChildIframe(source) {
+      if (!source) return null;
+      for (const f of this.win.document.querySelectorAll("iframe")) {
+        if (f.contentWindow === source) return f;
+      }
+      return null;
+    }
+    // ****************
+    // *下方向からの受信 <=
+    // ****************
   };
-  if (instance) {
-    instance.destroy();
+  function addOffset(r, o) {
+    return { x: r.x + o.x, y: r.y + o.y, width: r.width, height: r.height };
+  }
+
+  // src/transport/frameParentLink.ts
+  var FrameParentLink = class {
+    listeners = /* @__PURE__ */ new Set();
+    win;
+    constructor(win) {
+      this.win = win;
+      this.win.addEventListener("message", this.onMessage);
+    }
+    // 上へ送る:親の window に message イベントを起こす
+    report(r) {
+      const msg = {
+        namespace: WIRE_NAMESPACE,
+        ver: PROTOCOL_VERSION,
+        dir: "up",
+        report: toInterim(r)
+        // getRect を外す(関数は送れないため)
+      };
+      this.win.parent.postMessage(msg, "*");
+    }
+    // 上から受け取る:自分の window に届いた message を聞く
+    onMessage = (e) => {
+      if (e.source !== this.win.parent) return;
+      if (!isWireMessage(e.data) || e.data.dir !== "down") return;
+      const cmd = e.data.cmd;
+      this.listeners.forEach((cb) => cb(cmd));
+    };
+    onCommand(cb) {
+      this.listeners.add(cb);
+      return () => this.listeners.delete(cb);
+    }
+    destroy() {
+      this.win.removeEventListener("message", this.onMessage);
+      this.listeners.clear();
+    }
+  };
+  function toInterim(r) {
+    if (r.type !== "candidates") return r;
+    return {
+      ...r,
+      candidates: r.candidates.map(({ getRect: _drop, ...rest }) => rest)
+    };
+  }
+
+  // src/transport/localLink.ts
+  var LocalLink = class {
+    commandListeners = /* @__PURE__ */ new Set();
+    reportListeners = /* @__PURE__ */ new Set();
+    /** トップの FrameAgent に渡す */
+    agentSide = {
+      onCommand: (cb) => {
+        this.commandListeners.add(cb);
+        return () => this.commandListeners.delete(cb);
+      },
+      report: (r) => {
+        queueMicrotask(() => this.reportListeners.forEach((cb) => cb(r)));
+      },
+      destroy: () => {
+      }
+    };
+    /** RemoteCandidateProvider に渡す*/
+    controllerSide = {
+      send: (cmd) => {
+        queueMicrotask(() => this.commandListeners.forEach((cb) => cb(cmd)));
+      },
+      onReport: (cb) => {
+        this.reportListeners.add(cb);
+        return () => this.reportListeners.delete(cb);
+      },
+      destroy: () => {
+      }
+    };
+    destroy() {
+      this.commandListeners.clear();
+      this.reportListeners.clear();
+    }
+  };
+
+  // src/entry/chrome.ts
+  var MAIN_KEY = "__closeSniper";
+  var AGENT_KEY = "__closeSniperAgent";
+  var isTop = window === window.top;
+  var children = new FrameChildrenLink(window);
+  var onDestroy = () => {
+    delete window[MAIN_KEY];
+    delete window[AGENT_KEY];
+  };
+  if (isTop) {
+    const link = new LocalLink();
+    window[AGENT_KEY] = new FrameAgent(link.agentSide, children);
+    const provider = new RemoteCandidateProvider({ agent: link.controllerSide });
+    window[MAIN_KEY] = new CloseSniper({
+      provider,
+      onDestroy,
+      autoStart: false
+    });
   } else {
-    window[KEY] = new CloseSniperLite({ onDestroy, mode: "lite" });
-    window[KEY].start();
+    window[AGENT_KEY] = new FrameAgent(new FrameParentLink(window), children);
   }
 })();

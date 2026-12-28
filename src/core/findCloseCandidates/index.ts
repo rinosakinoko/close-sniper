@@ -3,21 +3,31 @@ import { getScoreAndReason } from "./getScore.js";
 import { preFilter } from "./preFilter.js";
 import type { Candidate, PositionedCandidate } from "./types.js";
 
-export { frameOffset };
 export type { PositionedCandidate };
-
+export { frameOffset };
+/**
+ * 同一オリジンのすべてのdocument（iframe含む）からcloseを取り出す。
+ * @param root
+ * @returns 閉じるボタンの候補と底に至るまでのiframeの道筋をまとめたもののリスト
+ */
 export function findCloseCandidatesDeep(
   root: Document = document,
 ): PositionedCandidate[] {
   const results: PositionedCandidate[] = [];
   for (const { doc, frames } of walkDocs(root)) {
-    for (const c of findCloseCandidates(doc)) results.push({ ...c, frames });
+    for (const c of findCloseCandidatesInDocument(doc))
+      results.push({ ...c, frameOffset: () => frameOffset(frames) });
   }
   return results.sort((a, b) => b.score - a.score); // ソートは最後に1回だけ
 }
 
 const MIN_SCORE = 65;
-export function findCloseCandidates(root: Document = document): Candidate[] {
+/**
+ * 各ドキュメント(topかiframe)の中から閉じるボタンの候補を絞り込んで返す
+ * @param root
+ * @returns
+ */
+function findCloseCandidatesInDocument(root: Document = document): Candidate[] {
   const elems = [...root.querySelectorAll("*")];
   const fixedCache = new WeakMap<Element, boolean>();
   const scored = elems

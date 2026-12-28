@@ -1,5 +1,5 @@
-import { CTRL_ICON_SIZE } from "./config.js";
-import menuCss from "./menu.css";
+import { MENU_ICON_SIZE } from "./config.js";
+import actionCss from "./action.css";
 
 export type ActionDef = {
   text: string;
@@ -7,7 +7,7 @@ export type ActionDef = {
   onClick: () => void;
 };
 
-export type MenuOptions = {
+export type ActionMenuOptions = {
   root: ShadowRoot;
   actions: ActionDef[];
   /** アクションの後に行う処理があればここに */
@@ -16,13 +16,13 @@ export type MenuOptions = {
 
 export type SpreadType = "corner" | "side";
 
-export type Menu = {
+export type ActionMenu = {
   setOpen(open: boolean): void;
   isOpen(): boolean;
   setCenter(x: number, y: number): void;
   /** 0 = 右、90 = 下、180 = 左、-90 = 上 */
-  updateMenuDirection(angleDeg: number): void;
-  updateMenuSpreadType(type: SpreadType): void;
+  updateActionMenuDirection(angleDeg: number): void;
+  updateActionMenuSpreadType(type: SpreadType): void;
   destroy(): void;
 };
 
@@ -36,28 +36,28 @@ const SPREAD_DEG: Record<SpreadType, number> = {
 const ACTION_BTN_SIZE = 48;
 const FIRE_BTN_RATIO = 1.5; // FIREボタンは他のボタンより大きくする
 const FAN_RADIUS =
-  CTRL_ICON_SIZE / 2 + (ACTION_BTN_SIZE * FIRE_BTN_RATIO) / 2 + 4;
+  MENU_ICON_SIZE / 2 + (ACTION_BTN_SIZE * FIRE_BTN_RATIO) / 2 + 4;
 
 const CNS = {
-  menu: "menu",
+  actionMenu: "action-menu",
   open: "open",
   actionBtn: "action-btn",
   actionBtnInner: "action-btn-inner",
 } as const;
 
-export function createMenu(opts: MenuOptions): Menu {
+export function createActionMenu(opts: ActionMenuOptions): ActionMenu {
   const style = document.createElement("style");
-  style.textContent = menuCss;
+  style.textContent = actionCss;
   opts.root.appendChild(style);
 
-  const menu = document.createElement("div");
-  menu.className = CNS.menu;
-  menu.style.setProperty("--fan-radius", `${FAN_RADIUS}px`);
-  opts.root.appendChild(menu);
+  const actionMenu = document.createElement("div");
+  actionMenu.className = CNS.actionMenu;
+  actionMenu.style.setProperty("--fan-radius", `${FAN_RADIUS}px`);
+  opts.root.appendChild(actionMenu);
 
   const actionBtns = opts.actions.map((action) =>
     createActionBtn({
-      root: menu,
+      root: actionMenu,
       ...action,
       onClick: () => {
         action.onClick();
@@ -135,27 +135,27 @@ export function createMenu(opts: MenuOptions): Menu {
 
   return {
     setOpen(open) {
-      menu.classList.toggle(CNS.open, open);
+      actionMenu.classList.toggle(CNS.open, open);
     },
     isOpen() {
-      return menu.classList.contains(CNS.open);
+      return actionMenu.classList.contains(CNS.open);
     },
     setCenter(x, y) {
-      // menu本体は高さと幅が0なので、x、yを直接入れてもちゃんと中心が揃う。
-      menu.style.left = `${x}px`;
-      menu.style.top = `${y}px`;
+      // actionMenu本体は高さと幅が0なので、x、yを直接入れてもちゃんと中心が揃う。
+      actionMenu.style.left = `${x}px`;
+      actionMenu.style.top = `${y}px`;
     },
-    updateMenuDirection(angleDeg) {
+    updateActionMenuDirection(angleDeg) {
       direction = simplifyAngle(angleDeg);
       layout();
     },
-    updateMenuSpreadType(type) {
+    updateActionMenuSpreadType(type) {
       spread = type;
       layout();
     },
     destroy() {
       actionBtns.forEach((btn) => btn.destroy());
-      menu.remove();
+      actionMenu.remove();
       style.remove();
     },
   };

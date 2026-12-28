@@ -1,3 +1,3 @@
-import { CloseSniperLite } from "./closeSniperLite.js";
+import { CloseSniper } from "./CloseSniper.js";
 
-export { CloseSniperLite };
+export { CloseSniper };

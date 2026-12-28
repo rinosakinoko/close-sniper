@@ -1,3 +1,5 @@
+import { ATTR_CS_AGENT } from "../../transport/protocol.js";
+
 export type DocEntry = { doc: Document; frames: HTMLIFrameElement[] };
 
 /**
@@ -22,7 +24,8 @@ export function* walkDocs(
   for (const frame of root.querySelectorAll("iframe")) {
     // 表示されていないiframeの除外処理 ここから
     const r = frame.getBoundingClientRect();
-    const view = root.defaultView!;
+    const view = root.defaultView;
+    if (!view) continue; // そもそも描写されていない
     if (r.width <= 0 || r.height <= 0) continue; // サイズ0
     if (r.bottom < 0 || r.top > view.innerHeight) continue; // 画面外
     if (r.right < 0 || r.left > view.innerWidth) continue;
@@ -31,31 +34,47 @@ export function* walkDocs(
     let doc: Document | null = null;
     try {
       doc = frame.contentDocument; // 別オリジンなら null か例外
-    } catch {} // doc がnullか例外なら、if文が実行されずに次のループになる
+    } catch {
+      /* ignore */
+    } // doc がnullか例外なら、if文が実行されずに次のループになる
     // 3. yield* はジェネレータを展開して1個ずつ値を取り出して返す。再帰呼び出しで、maxDepthまでの深さのドキュメントを返す
-    if (doc) yield* walkDocs(doc, [...frames, frame], maxDepth);
+    // "data-cs-agent" 属性が付いている場合は、すでにFrameAgentが入っているので、そこ以下のドキュメントは探索しない
+    if (doc && !doc.documentElement.hasAttribute(ATTR_CS_AGENT))
+      yield* walkDocs(doc, [...frames, frame], maxDepth);
+
+    /*
+    about:blankのiframe
+    chrome: FrameAgentがいるので探索しない
+    iOS: スクリプトが入らないので親がwalkDocsで探索する
+    Lite: FrameAgentがいないので親がwalkDocsで探索する
+    
+    */
   }
 }
-
 /** iframeの並びから、今現在最新のトップ基準のオフセットを計算する
+ * @param frames
+ * @returns offset もしすでに画面から削除されているなどしてオフセットが算出できない場合はnullを返す
  *
  * 使い方はこんな感じ👇️
- *```js
- * const { x, y } = frameOffset(c.frames);
+ *```ts
+ * const offset = frameOffset(c.frames);
+ * if (!offset) return;
  * const r = c.elem.getBoundingClientRect();
- * drawHighlight(r.left + x, r.top + y, r.width, r.height);
+ * drawHighlight(r.left + offset.x, r.top + offset.y, r.width, r.height);
  * ```
  */
-
 export function frameOffset(frames: HTMLIFrameElement[]): {
   x: number;
   y: number;
-} {
+} | null {
   let x = 0;
   let y = 0;
   for (const f of frames) {
+    const view = f.ownerDocument.defaultView;
+    if (!view || !f.isConnected) return null;
+
     const r = f.getBoundingClientRect();
-    const cs = f.ownerDocument.defaultView!.getComputedStyle(f);
+    const cs = view.getComputedStyle(f);
     // getBoundingClientRect は border の外側の座標なので、border の幅(clientLeft)と padding を足して、中身の表示領域の左上を求める
     x += r.left + f.clientLeft + parseFloat(cs.paddingLeft);
     y += r.top + f.clientTop + parseFloat(cs.paddingTop);

@@ -1,7 +1,8 @@
 {
-  "name": "CloseSniper",
+  "name": "close-sniper",
+  "displayName": "CloseSniper",
   "version": "0.1.0",
-  "description": "ポップアップ広告の閉じるボタンを秒で見つけて、正確に撃ち抜きます。広告の閉じるボタンを探すのに時間をかける必要はありません。小さすぎて誤タップしてしまう閉じるボタンにイライラする必要もありません。CloseSniperは、悪質な広告に強烈な不満と断固たる反対を表明し、正面から痛撃を加えます。",
+  "description": "ポップアップ広告の閉じるボタンを秒で見つけて、正確に撃ち抜きます。広告の閉じるボタンを探すのに時間をかける必要はありません。小さすぎて誤タップしてしまう閉じるボタンにイライラする必要もありません。",
   "type": "module",
   "private": true,
   "license": "MIT",
@@ -9,12 +10,21 @@
     "type": "git",
     "url": "git+https://github.com/rinosakinoko/close-sniper.git"
   },
+  "homepage": "https://github.com/rinosakinoko/close-sniper",
   "scripts": {
-    "build": "node build-config/build.ts",
-    "dev": "node build-config/dev.ts"
+    "build": "node build/release.ts && node build/dev.ts"
   },
   "devDependencies": {
+    "@eslint/css": "^2.0.1",
+    "@eslint/js": "^10.0.1",
+    "@eslint/json": "^2.1.2",
+    "@eslint/markdown": "^9.1.0",
     "@types/node": "^26.6.12",
-    "esbuild": "0.28.2"
+    "esbuild": "0.28.2",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
+    "jiti": "^2.7.0",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.77.0"
   }
 }
