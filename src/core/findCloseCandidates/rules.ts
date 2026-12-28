@@ -10,7 +10,9 @@ const CLOSE_LABEL_PARTIAL = /(close|dismiss|閉じる|とじる|消す|skip|ス�
 const CLOSE_TEXT =
   /^(×|✕|✖|╳|x|⊗|close|☒|閉じる|とじる|skip|スキップ|消す|非表示)$/i;
 const CLOSE_TEXT_PARTIAL = /(close|閉じる|とじる|skip|スキップ|消す|非表示)/i;
-const CLOSE_IDCLS = /(close|dismiss|btn-x|icon-x|btn-close|icon-close)/i;
+// btn-xs 「小」や btn-xl「大」などを避けるために、xの前後に[a-z]がある場合は除外する
+const CLOSE_IDCLS =
+  /(close|dismiss|btn-x(?![a-z])|icon-x(?![a-z])|btn-close|icon-close)/i;
 const CLOSE_IDCLS_NG = /(disclos|enclos|closet)/i;
 const CORNER_THRESHOLD = 20; // 隅とみなす距離の閾値（ピクセル）
 const FRAME_AREA_RATIO = 4; // 面積が自分の4倍以上の要素を「枠」とみなす

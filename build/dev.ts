@@ -3,9 +3,17 @@ import fs from "node:fs";
 import { inlineMinifyCssPlugin } from "./css-minify-plugin.ts";
 import {
   buildBookmarklet,
-  type BuildType,
-  generateChromeManifestJson,
+  generateLicenseHeader,
+  packageJsonCheck,
 } from "./helper.ts";
+import { generateChromeManifestJson } from "./chromeManifest.ts";
+import {
+  generateMainUserscriptHeader,
+  generateMainUserscriptMeta,
+} from "./userscriptsHeader.ts";
+import pkg from "../package.json" with { type: "json" };
+
+packageJsonCheck();
 
 fs.mkdirSync("dist", { recursive: true });
 fs.mkdirSync("dist/dev", { recursive: true });
@@ -15,48 +23,50 @@ fs.mkdirSync("dist/dev", { recursive: true });
  * *******************/
 fs.mkdirSync("dist/dev/bookmarklet", { recursive: true });
 
-const targets: {
-  entry: string;
-  output: string;
-  buildType: Exclude<BuildType, "Default">;
-}[] = [
-  {
-    entry: "src/entry/bml-quick.ts",
-    output: "dist/dev/bookmarklet/close-sniper-quick.txt",
-    buildType: "Quick",
-  },
-  {
-    entry: "src/entry/bml-lite.ts",
-    output: "dist/dev/bookmarklet/close-sniper-lite.txt",
-    buildType: "Lite",
-  },
-];
-
-for (const target of targets) {
-  await buildBookmarklet(
-    target.entry,
-    target.output,
-    target.buildType,
-    "debug",
-  );
-}
+await buildBookmarklet(
+  "src/entry/lite.ts",
+  `dist/dev/bookmarklet/${pkg.name}-lite.txt`,
+  "debug",
+);
 
 /**********************
  * Chrome拡張のビルド
  * *******************/
 fs.mkdirSync("dist/dev/chrome", { recursive: true });
 
-const fileName = "close-sniper.js";
 await build({
   entryPoints: ["src/entry/chrome.ts"],
   bundle: true,
   format: "iife",
-  outfile: `dist/dev/chrome/${fileName}`,
+  outfile: `dist/dev/chrome/${pkg.name}.js`,
   plugins: [inlineMinifyCssPlugin],
+  banner: {
+    js: generateLicenseHeader("Elite (Chrome Extension)", true),
+  },
 });
 fs.writeFileSync(
   "dist/dev/chrome/manifest.json",
-  generateChromeManifestJson([fileName]),
+  generateChromeManifestJson([`${pkg.name}.js`]),
+);
+
+/**********************
+ * iOS Userscriptsのビルド
+ * *******************/
+fs.mkdirSync("dist/dev/ios-userscripts", { recursive: true });
+await build({
+  entryPoints: ["src/entry/ios-userscripts.ts"],
+  bundle: true,
+  format: "iife",
+  outfile: `dist/dev/ios-userscripts/${pkg.name}.user.js`,
+  plugins: [inlineMinifyCssPlugin],
+  banner: {
+    js: generateMainUserscriptHeader(true),
+  },
+});
+
+fs.writeFileSync(
+  `dist/dev/ios-userscripts/${pkg.name}.meta.js`,
+  generateMainUserscriptMeta(),
 );
 
 console.log("✅️ Dev build completed successfully.");

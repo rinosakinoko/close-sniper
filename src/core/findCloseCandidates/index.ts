@@ -3,9 +3,8 @@ import { getScoreAndReason } from "./getScore.js";
 import { preFilter } from "./preFilter.js";
 import type { Candidate, PositionedCandidate } from "./types.js";
 
-export { frameOffset };
 export type { PositionedCandidate };
-
+export { frameOffset };
 /**
  * 同一オリジンのすべてのdocument（iframe含む）からcloseを取り出す。
  * @param root
@@ -17,7 +16,7 @@ export function findCloseCandidatesDeep(
   const results: PositionedCandidate[] = [];
   for (const { doc, frames } of walkDocs(root)) {
     for (const c of findCloseCandidatesInDocument(doc))
-      results.push({ ...c, frames });
+      results.push({ ...c, frameOffset: () => frameOffset(frames) });
   }
   return results.sort((a, b) => b.score - a.score); // ソートは最後に1回だけ
 }

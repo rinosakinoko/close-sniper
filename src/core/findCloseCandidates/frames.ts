@@ -1,3 +1,5 @@
+import { ATTR_CS_AGENT } from "../../transport/protocol.js";
+
 export type DocEntry = { doc: Document; frames: HTMLIFrameElement[] };
 
 /**
@@ -32,12 +34,23 @@ export function* walkDocs(
     let doc: Document | null = null;
     try {
       doc = frame.contentDocument; // 別オリジンなら null か例外
-    } catch {} // doc がnullか例外なら、if文が実行されずに次のループになる
+    } catch {
+      /* ignore */
+    } // doc がnullか例外なら、if文が実行されずに次のループになる
     // 3. yield* はジェネレータを展開して1個ずつ値を取り出して返す。再帰呼び出しで、maxDepthまでの深さのドキュメントを返す
-    if (doc) yield* walkDocs(doc, [...frames, frame], maxDepth);
+    // "data-cs-agent" 属性が付いている場合は、すでにFrameAgentが入っているので、そこ以下のドキュメントは探索しない
+    if (doc && !doc.documentElement.hasAttribute(ATTR_CS_AGENT))
+      yield* walkDocs(doc, [...frames, frame], maxDepth);
+
+    /*
+    about:blankのiframe
+    chrome: FrameAgentがいるので探索しない
+    iOS: スクリプトが入らないので親がwalkDocsで探索する
+    Lite: FrameAgentがいないので親がwalkDocsで探索する
+    
+    */
   }
 }
-
 /** iframeの並びから、今現在最新のトップ基準のオフセットを計算する
  * @param frames
  * @returns offset もしすでに画面から削除されているなどしてオフセットが算出できない場合はnullを返す

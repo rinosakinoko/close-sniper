@@ -21,6 +21,8 @@ export function popToast(opt: ToastOptions) {
   logo.classList.add("logo-on-toast");
   logo.innerHTML = RETICLE_ICON;
 
+  // 既存のトーストを消す
+  opt.root.querySelectorAll(".toast").forEach((el) => el.remove());
   toast.appendChild(logo);
   opt.root.appendChild(toast);
 
