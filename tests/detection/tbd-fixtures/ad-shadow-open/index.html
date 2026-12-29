@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+  </head>
+  <body>
+    <div id="host"></div>
+    <script>
+      const root = document.getElementById("host").attachShadow({ mode: "open" });
+      root.innerHTML = `
+        <style>
+          .ad {
+            position: fixed;
+            top: 60px;
+            left: 24px;
+            right: 24px;
+            height: 130px;
+            background: #4e4376;
+          }
+          button {
+            position: absolute;
+            top: 4px;
+            right: 4px;
+          }
+        </style>
+        <div class="ad">
+          <a href="https://example.com/">サンプル広告</a>
+          <button type="button">×</button>
+        </div>
+      `;
+    </script>
+  </body>
+</html>

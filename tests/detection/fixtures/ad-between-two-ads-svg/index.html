@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <style>
+      .sample-interstitial-wrapper {
+        position: fixed;
+        inset: 0;
+        background-color: rgba(46, 45, 45, 0.8);
+      }
+      .sample-interstitial-double-ads {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+      }
+      .sample-interstitial-close-svg-button {
+        display: flex;
+        width: 15px;
+        height: 15px;
+        margin: auto;
+        cursor: pointer;
+      }
+      iframe {
+        display: block;
+        width: 300px;
+        height: 250px;
+        border: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="sample-interstitial-wrapper">
+      <div class="sample-interstitial-double-ads">
+        <iframe scrolling="no"></iframe>
+        <div id="close-banner-ad-interstitial" class="sample-interstitial-close-button">
+          <div id="btn-close-ad-interstitial" class="sample-interstitial-close-svg-button">
+            <svg viewBox="0 0 100 100" class="close-icon-interstitial" height="15px">
+              <line stroke="#fff" stroke-width="8" x1="80" y1="20" x2="20" y2="80"></line>
+              <line stroke="#fff" stroke-width="8" x1="20" y1="20" x2="80" y2="80"></line>
+            </svg>
+          </div>
+        </div>
+        <iframe scrolling="no"></iframe>
+      </div>
+    </div>
+  </body>
+</html>

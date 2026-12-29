@@ -1,0 +1,7 @@
+import type { Fixture } from "../../fixture.ts";
+
+export default {
+  description: "G03: div「⊗」（class のヒントなし）",
+  viewport: { width: 390, height: 760 },
+  targets: ["#target"],
+} satisfies Fixture;

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <style>
+      #slide_wrap_pc {
+        position: fixed;
+        right: 0;
+        bottom: 40px;
+        width: 300px;
+        height: 250px;
+        background: #4e4376;
+      }
+      .wbtn_parts_pc {
+        position: absolute;
+        top: 0;
+        left: 0;
+      }
+      iframe {
+        width: 300px;
+        height: 250px;
+        border: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="slide_wrap_pc">
+      <button
+        type="button"
+        class="wbtn_parts_pc"
+        onclick="document.getElementById('slide_wrap_pc').style.display = 'none'"
+      >
+        ×
+      </button>
+      <iframe scrolling="no"></iframe>
+    </div>
+  </body>
+</html>

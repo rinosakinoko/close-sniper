@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <style>
+      .sns {
+        position: fixed;
+        right: 8px;
+        bottom: 8px;
+      }
+      .btn-circle {
+        display: block;
+        position: relative;
+        width: 36px;
+        height: 36px;
+        padding: 0;
+        border: 0;
+        border-radius: 50%;
+        background: #000;
+        cursor: pointer;
+      }
+      .btn-ripple {
+        position: absolute;
+        inset: 0;
+      }
+      .SnsIcon {
+        display: inline-block;
+        width: 28px;
+        height: 28px;
+        color: #fff;
+        line-height: 28px;
+      }
+      .SnsIcon-x::before {
+        content: "𝕏";
+      }
+    </style>
+  </head>
+  <body>
+    <div class="sns">
+      <!-- ここから実サイトのHTML -->
+      <div data-v-0486dacc="" data-v-b08e6f81="">
+        <button
+          class="btn btn-circle"
+          type="button"
+          aria-label="Xへポスト"
+          data-v-b08e6f81=""
+        >
+          <span
+            class="btn-ripple"
+            data-v-b08e6f81=""
+            style="translate: none; rotate: none; scale: none; transform: translate(77px, 34.5px) scale(0, 0)"
+          ></span>
+          <span
+            class="SnsIcon SnsIcon-x btn-icon"
+            aria-hidden="true"
+            data-v-b08e6f81=""
+            data-v-a877b754=""
+          ></span>
+        </button>
+      </div>
+      <!-- ここまで -->
+    </div>
+    <script>
+      // リンクではなく、イベントリスナーで共有画面を開いていると思われる（推測）
+      document.querySelector(".btn-circle").addEventListener("click", () => {});
+    </script>
+  </body>
+</html>

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <style>
+      .ad {
+        position: fixed;
+        top: 60px;
+        left: 24px;
+        right: 24px;
+        height: 130px;
+        background: #4e4376;
+      }
+      #target {
+        position: absolute;
+        top: 4px;
+        right: 4px;
+      }
+      .cover {
+        position: absolute;
+        inset: 0;
+        z-index: 5;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="ad">
+      <span>サンプル広告</span>
+      <button type="button" id="target">×</button>
+      <a class="cover" href="https://example.com/"></a>
+    </div>
+  </body>
+</html>
