@@ -1,0 +1,54 @@
+name: 検出の報告（見つからない・間違って検出された）
+description: 閉じるボタンが見つからない、または関係ないものが候補に出たとき
+title: "[検出] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ご報告ありがとうございます。わかる範囲で大丈夫です。
+        Issueは誰でも見られます。URLやスクリーンショットに個人情報が含まれていないかご確認ください。
+  - type: dropdown
+    id: kind
+    attributes:
+      label: どうなりましたか？
+      options:
+        - 閉じるボタンが候補に出なかった
+        - 閉じるボタン以外が候補に出た
+        - 候補には出たが、撃っても閉じなかった
+    validations:
+      required: true
+  - type: dropdown
+    id: edition
+    attributes:
+      label: 使っている版
+      options:
+        - Lite（ブックマークレット）
+        - Elite（Chrome拡張機能）
+        - Elite + Hook（iOS Userscripts 判定強化パックあり）
+        - Elite（iOS Userscripts 判定強化パックなし）
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: 端末とブラウザ
+      placeholder: "例: iPhone / iOS 26 / Safari"
+    validations:
+      required: true
+  - type: input
+    id: url
+    attributes:
+      label: ページのURL
+      description: 書きにくい場合は、サイト名だけでも構いません。
+  - type: textarea
+    id: detail
+    attributes:
+      label: 広告やボタンの様子
+      description: スクリーンショットがあると、とても助かります。
+      placeholder: "例: 画面下に固定された広告の、右上にある小さい×"
+  - type: textarea
+    id: html
+    attributes:
+      label: ボタンのHTML（わかる方のみ）
+      description: 開発者ツールで、閉じるボタンの要素をコピーして貼り付けてください。
+      render: html

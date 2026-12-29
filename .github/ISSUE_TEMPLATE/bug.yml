@@ -1,0 +1,53 @@
+name: 不具合の報告
+description: 起動しない、表示が崩れる、サイトの動作がおかしくなるなど
+title: "[不具合] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ご報告ありがとうございます。わかる範囲で大丈夫です。
+        Issueは誰でも見られます。URLやスクリーンショットに個人情報が含まれていないかご確認ください。
+  - type: textarea
+    id: what
+    attributes:
+      label: 何が起きましたか？
+      description: スクリーンショットや画面収録も歓迎です。
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 再現する手順
+      placeholder: |
+        1. ページを開く
+        2. 照準アイコンを押す
+        3. ...
+  - type: dropdown
+    id: edition
+    attributes:
+      label: 使っている版
+      options:
+        - Lite（ブックマークレット）
+        - Elite（Chrome拡張機能）
+        - Elite + Hook（iOS Userscripts 判定強化パックあり）
+        - Elite（iOS Userscripts 判定強化パックなし）
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: バージョン
+      placeholder: "例: 0.1.0"
+  - type: input
+    id: env
+    attributes:
+      label: 端末とブラウザ
+      placeholder: "例: Windows 11 / Chrome"
+    validations:
+      required: true
+  - type: input
+    id: url
+    attributes:
+      label: ページのURL
+      description: 特定のサイトだけで起きる場合に書いてください。
