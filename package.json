@@ -14,7 +14,7 @@
   "scripts": {
     "build": "node build/release.ts && node build/dev.ts",
     "build:test": "esbuild src/core/findCloseCandidates/index.ts --bundle --format=iife --global-name=CS --outfile=.tmp/test-core.js",
-    "test": "tsc --noEmit && playwright test"
+    "test": "npm run build:test && tsc --noEmit && playwright test"
   },
   "devDependencies": {
     "@eslint/css": "^2.0.1",
