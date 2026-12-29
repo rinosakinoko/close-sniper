@@ -22,3 +22,7 @@ node_modules/
 actual-example/
 .tmp/
 test-results/
+*.zip
+
+# デモページ(ローカル専用)
+/demo/
