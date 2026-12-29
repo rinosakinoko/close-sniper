@@ -13,6 +13,10 @@
   "action": {
     "default_title": "CloseSniper"
   },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "minimum_chrome_version": "119",
   "commands": {
     "_execute_action": {
       "suggested_key": {

@@ -473,13 +473,14 @@
     return clickableTags.includes(elem.tagName);
   }
   function hasTabIndex(elem) {
-    return elem.hasAttribute("tabindex");
+    const value = elem.getAttribute("tabindex");
+    return value !== null && Number(value) >= 0;
   }
   function hasOnClick(elem) {
     return elem.nodeType === Node.ELEMENT_NODE && typeof elem.onclick === "function";
   }
   function seemsClickable(elem, cs) {
-    return elem.matches("a,button,[role=button],[onclick]") || cs.cursor === "pointer" || elem.hasAttribute("tabindex") && Number(elem.getAttribute("tabindex")) >= 0;
+    return elem.matches("a,button,[role=button],[onclick]") || cs.cursor === "pointer";
   }
 
   // src/core/findCloseCandidates/preFilter.ts
@@ -1491,6 +1492,8 @@
   // src/ui/keyboardManager.ts
   var KeyboardManager = class {
     isActive = false;
+    /** keydownを止めたキー。離したときのkeyupも止めるために覚えておく */
+    swallowedCodes = /* @__PURE__ */ new Set();
     isActivateKey;
     isDeactivateKey;
     onActivateKey;
@@ -1535,21 +1538,32 @@
     // イベントリスナーに渡すので、this固定用にアロー関数にしておく。JSのthisの仕様ややこしいので適宜復習しようね
     handleKeyDown = (e) => {
       if (e.isComposing) return;
+      this.swallowedCodes.delete(e.code);
       if (!this.isActive) {
         if (!this.isActivateKey(e)) return;
-        this.swallow(e);
+        this.swallowKeyDown(e);
         this.onActivateKey();
         return;
       }
-      this.swallow(e);
-      if (this.isDeactivateKey(e)) return this.onDeactivateKey();
+      if (this.isDeactivateKey(e)) {
+        this.swallowKeyDown(e);
+        return this.onDeactivateKey();
+      }
+      const action = this.keyMap[e.code];
+      if (!action || e.ctrlKey || e.metaKey || e.altKey) return;
+      this.swallowKeyDown(e);
       if (e.repeat && this.repeatNotAllowdKeys.has(e.key)) return;
-      this.keyMap[e.code]?.();
+      action();
     };
     /** keyupも止めないと、ページが反応する可能性ある */
     handleKeyUp = (e) => {
-      if (this.isActive) this.swallow(e);
+      if (this.swallowedCodes.delete(e.code)) this.swallow(e);
     };
+    /** keydownを止めて、あとで来るkeyupも止められるように覚えておく */
+    swallowKeyDown(e) {
+      this.swallowedCodes.add(e.code);
+      this.swallow(e);
+    }
     swallow(e) {
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -1829,6 +1843,10 @@
         root: this.uiHost.root,
         msg: "\u3059\u3079\u3066\u306E\u5019\u88DC\u306B\u75DB\u6483\u3092\u4E0E\u3048\u307E\u3057\u305F"
       });
+    }
+    toggle() {
+      if (this.mm.isOpen()) this.standDown();
+      else void this.readyAndAim();
     }
     destroy() {
       if (this.destroyed) return;

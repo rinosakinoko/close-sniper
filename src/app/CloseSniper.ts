@@ -146,6 +146,11 @@ export class CloseSniper {
     });
   }
 
+  toggle(): void {
+    if (this.mm.isOpen()) this.standDown();
+    else void this.readyAndAim();
+  }
+
   destroy() {
     if (this.destroyed) return;
     this.destroyed = true;

@@ -22,7 +22,6 @@ export const generateChromeManifestJson = (js: string[]) => {
       // ストアや拡張機能の一覧に表示される説明。132 文字以内
       description: pkg.description,
 
-      // ストアへの公開に必須。用意できたらコメント解除して！
       // - 16px ツールバー用
       // - 48px 拡張機能の管理画面用
       // - 128px ストア用
@@ -55,10 +54,10 @@ export const generateChromeManifestJson = (js: string[]) => {
       // アイコンのクリックやショートカットを受け取り、
       // トップのフレームの content script に「起動して」と伝えるだけのスクリプト。
       // MV3 では常駐せず、イベントがあるときだけ起動する Service Worker になる
-      // background: {
-      //   service_worker: "background.js",
-      //   type: "module",
-      // },
+      background: {
+        service_worker: "background.js",
+      },
+      minimum_chrome_version: "119",
 
       // キーボードショートカット。
       // _execute_action は「action のアイコンを押したのと同じ」扱いになる特別な名前。

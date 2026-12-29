@@ -60,6 +60,14 @@ await build({
     js: generateLicenseHeader("Elite (Chrome Extension)"),
   },
 });
+
+await build({
+  entryPoints: ["src/entry/chrome-background.ts"],
+  bundle: true,
+  format: "iife",
+  outfile: "dist/chrome/background.js",
+  charset: "utf8",
+});
 fs.writeFileSync(
   "dist/chrome/manifest.json",
   generateChromeManifestJson([`${pkg.name}.js`]),

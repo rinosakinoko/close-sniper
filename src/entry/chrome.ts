@@ -25,10 +25,12 @@ if (isTop) {
   const link = new LocalLink();
   window[AGENT_KEY] = new FrameAgent(link.agentSide, children);
   const provider = new RemoteCandidateProvider({ agent: link.controllerSide });
-  window[MAIN_KEY] = new CloseSniper({
-    provider,
-    onDestroy,
-    autoStart: false,
+
+  const sniper = new CloseSniper({ provider, onDestroy, autoStart: false });
+  window[MAIN_KEY] = sniper;
+
+  chrome.runtime.onMessage.addListener((message) => {
+    if (message === "close-sniper:toggle") sniper.toggle();
   });
 } else {
   window[AGENT_KEY] = new FrameAgent(new FrameParentLink(window), children);
