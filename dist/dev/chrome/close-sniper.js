@@ -476,7 +476,7 @@
     if (!isProperSize(rect) || !isOnScreen(rect, win)) return null;
     if (isSVGComponent(elem, win)) return null;
     const cs = win.getComputedStyle(elem);
-    if (!isVisible(elem)) return null;
+    if (!isVisible(elem, cs)) return null;
     return { rect, cs };
   }
   function isMathTag(elem) {
@@ -496,12 +496,15 @@
     if (rect.width <= MIN_SIZE || rect.height <= MIN_SIZE) return false;
     return true;
   }
-  function isVisible(elem) {
-    return elem.checkVisibility({
-      opacityProperty: true,
-      visibilityProperty: true,
-      contentVisibilityAuto: true
-    });
+  function isVisible(elem, cs) {
+    if (typeof elem.checkVisibility === "function") {
+      return elem.checkVisibility({
+        opacityProperty: true,
+        visibilityProperty: true,
+        contentVisibilityAuto: true
+      });
+    }
+    return cs.display !== "none" && cs.visibility !== "hidden" && Number(cs.opacity) !== 0;
   }
   function isSVGComponent(elem, win) {
     return elem instanceof win.SVGElement && !(elem instanceof win.SVGSVGElement);

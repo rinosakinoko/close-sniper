@@ -16,7 +16,7 @@ export function preFilter(
   if (!isProperSize(rect) || !isOnScreen(rect, win)) return null;
   if (isSVGComponent(elem, win)) return null;
   const cs = win.getComputedStyle(elem);
-  if (!isVisible(elem)) return null;
+  if (!isVisible(elem, cs)) return null;
   return { rect, cs };
 }
 
@@ -51,13 +51,21 @@ function isProperSize(rect: DOMRect): boolean {
   return true;
 }
 
-function isVisible(elem: Element): boolean {
+function isVisible(elem: Element, cs: CSSStyleDeclaration): boolean {
   // 親要素まあで遡って判定できる
-  return elem.checkVisibility({
-    opacityProperty: true,
-    visibilityProperty: true,
-    contentVisibilityAuto: true,
-  });
+  // 古いブラウザにはないので、あれば使う
+  if (typeof elem.checkVisibility === "function") {
+    return elem.checkVisibility({
+      opacityProperty: true,
+      visibilityProperty: true,
+      contentVisibilityAuto: true,
+    });
+  }
+  return (
+    cs.display !== "none" &&
+    cs.visibility !== "hidden" &&
+    Number(cs.opacity) !== 0
+  );
 }
 
 /**
