@@ -49,6 +49,8 @@ export async function buildBookmarklet(
   const code = result.outputFiles[0]!.text.replace(/"use strict";/g, "");
   const bml = encodeBookmarklet(code.trim());
 
+  checkBookmarkletSize(bml);
+
   await mkdir(path.dirname(outputPath), { recursive: true });
   fs.writeFileSync(outputPath, bml);
 }
@@ -58,4 +60,35 @@ export function packageJsonCheck() {
     throw new Error(`version が Chrome の形式ではありません: ${pkg.version}`);
   if (pkg.description.length > 132)
     throw new Error("description が 132 文字を超えています");
+}
+
+/** 変換後の長さがこれを超えたら警告する(Firefoxなどの上限は 65,536 バイト) */
+const BOOKMARKLET_WARN_BYTES = 50_000;
+const BOOKMARKLET_MAX_BYTES = 65_536;
+
+/** ブックマークレットが長くなりすぎていないか調べ、変換後のバイト数を返す */
+export function checkBookmarkletSize(bookmarklet: string): number {
+  const maxB = BOOKMARKLET_MAX_BYTES.toLocaleString("en-US");
+  const warnB = BOOKMARKLET_WARN_BYTES.toLocaleString("en-US");
+  // URLとして読み込むと、日本語などが %E3%81%82 の形に変換される。
+  // 変換後は半角文字だけになるので、文字数 = バイト数
+  const bytes = new URL(bookmarklet.trim()).href.length;
+  const size = `${bytes.toLocaleString("en-US")} バイト`;
+
+  if (bytes > BOOKMARKLET_WARN_BYTES) {
+    console.warn(
+      `⚠️ ブックマークレットが長すぎるかも: ${size}` +
+        `（目安 ${warnB} / 上限 ${maxB} バイト）`,
+    );
+  }
+  if (bytes > BOOKMARKLET_MAX_BYTES) {
+    throw new Error(
+      `ブックマークレットが長すぎる: ${size}（上限 ${maxB} バイト）`,
+    );
+  } else {
+    console.log(
+      `✅ ブックマークレットの長さ: ${size}（目安 ${warnB} / 上限 ${maxB} バイト）`,
+    );
+  }
+  return bytes;
 }

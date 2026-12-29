@@ -13,6 +13,9 @@ import {
 } from "./userscriptsHeader.ts";
 import pkg from "../package.json" with { type: "json" };
 
+console.log("==========================================");
+console.log("🚀 Dev build started...");
+
 packageJsonCheck();
 
 fs.mkdirSync("dist", { recursive: true });
@@ -70,3 +73,4 @@ fs.writeFileSync(
 );
 
 console.log("✅️ Dev build completed successfully.");
+console.log("==========================================");

@@ -8,14 +8,25 @@ const MIN_SIZE = 0;
 export function preFilter(
   elem: Element,
 ): { rect: DOMRect; cs: CSSStyleDeclaration } | null {
+  // 安いチェックから先に行うこと～
   const win = getFrameWindow(elem);
   if (!win) return null;
+  if (isMathTag(elem)) return null;
   const rect = elem.getBoundingClientRect();
-  if (!isProperSize(rect) || !isOnScreen(rect, win)) return null; // 安いチェックを先に
+  if (!isProperSize(rect) || !isOnScreen(rect, win)) return null;
   if (isSVGComponent(elem, win)) return null;
   const cs = win.getComputedStyle(elem);
-  if (isHidden(cs)) return null;
+  if (!isVisible(elem, cs)) return null;
   return { rect, cs };
+}
+
+/** 数式。閉じカッコの "close" や変数の x を×と間違えるので除外する
+ * 広告の×ボタンの中に数式が含まれることは考えにくい。あったら爆笑
+ */
+function isMathTag(elem: Element): boolean {
+  const MATH_SELECTOR = "mjx-container, .MathJax, .katex, math";
+  // closestは自分自身も含めて検索するので、elemがMathJaxの中のmjx-containerだった場合もtrueになる
+  return !!elem.closest(MATH_SELECTOR);
 }
 
 /**
@@ -40,9 +51,20 @@ function isProperSize(rect: DOMRect): boolean {
   return true;
 }
 
-function isHidden(cs: CSSStyleDeclaration): boolean {
+function isVisible(elem: Element, cs: CSSStyleDeclaration): boolean {
+  // 親要素まあで遡って判定できる
+  // 古いブラウザにはないので、あれば使う
+  if (typeof elem.checkVisibility === "function") {
+    return elem.checkVisibility({
+      opacityProperty: true,
+      visibilityProperty: true,
+      contentVisibilityAuto: true,
+    });
+  }
   return (
-    cs.display === "none" || cs.visibility === "hidden" || +cs.opacity === 0
+    cs.display !== "none" &&
+    cs.visibility !== "hidden" &&
+    Number(cs.opacity) !== 0
   );
 }
 

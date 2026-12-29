@@ -67,13 +67,111 @@
     return { x, y };
   }
 
+  // src/core/findCloseCandidates/rule.svg.ts
+  var SVG_NS = "http://www.w3.org/2000/svg";
+  var SAMPLES = 40;
+  var MAX_SHAPES = 6;
+  var MAX_DATA_SVG_LENGTH = 5e3;
+  function looksLikeX(svg) {
+    const shapes = svg.querySelectorAll(
+      "path, line, polyline, polygon"
+    );
+    if (shapes.length === 0 || shapes.length > MAX_SHAPES) return false;
+    const points = [];
+    for (const shape of shapes) {
+      const { fill, stroke } = getComputedStyle(shape);
+      if (fill === "none" && stroke === "none") continue;
+      const matrix = shape.getCTM();
+      if (!matrix) continue;
+      for (const point of samplePoints(shape)) {
+        const { x, y } = point.matrixTransform(matrix);
+        points.push({ x, y });
+      }
+    }
+    return pointsLookLikeX(points);
+  }
+  function dataSvgLooksLikeX(value) {
+    const source = decodeDataSvg(value);
+    if (!source) return false;
+    const tags = [...source.matchAll(/<(path|line|polyline|polygon)\b([^>]*)>/g)];
+    if (tags.length > MAX_SHAPES) return false;
+    const points = [];
+    for (const [, tag = "", attrText = ""] of tags) {
+      if (/fill\s*=\s*["']none/.test(attrText) && !source.includes("stroke")) {
+        continue;
+      }
+      const shape = document.createElementNS(SVG_NS, tag);
+      if (!(shape instanceof SVGGeometryElement)) continue;
+      copyShapeAttributes(attrText, shape);
+      points.push(...samplePoints(shape));
+    }
+    return pointsLookLikeX(points);
+  }
+  function samplePoints(shape) {
+    const length = shape.getTotalLength();
+    if (length === 0) return [];
+    return Array.from(
+      { length: SAMPLES + 1 },
+      (_, i) => shape.getPointAtLength(length * i / SAMPLES)
+    );
+  }
+  function pointsLookLikeX(points) {
+    if (points.length === 0) return false;
+    const xs = points.map((p) => p.x);
+    const ys = points.map((p) => p.y);
+    const left = Math.min(...xs);
+    const top = Math.min(...ys);
+    const width = Math.max(...xs) - left;
+    const height = Math.max(...ys) - top;
+    if (width === 0 || height === 0) return false;
+    const ratio = width / height;
+    if (ratio < 0.75 || ratio > 1.33) return false;
+    let nearDiagonal = 0;
+    let passesCenter = false;
+    const corners = /* @__PURE__ */ new Set();
+    for (const p of points) {
+      const u = (p.x - left) / width;
+      const v = (p.y - top) / height;
+      if (Math.min(Math.abs(u - v), Math.abs(u + v - 1)) < 0.22) nearDiagonal++;
+      if (Math.abs(u - 0.5) < 0.15 && Math.abs(v - 0.5) < 0.15) {
+        passesCenter = true;
+      }
+      if ((u < 0.25 || u > 0.75) && (v < 0.25 || v > 0.75)) {
+        corners.add(`${u > 0.5 ? "\u53F3" : "\u5DE6"}${v > 0.5 ? "\u4E0B" : "\u4E0A"}`);
+      }
+    }
+    return nearDiagonal / points.length > 0.95 && passesCenter && corners.size === 4;
+  }
+  function copyShapeAttributes(attrText, shape) {
+    const attributes = attrText.matchAll(
+      /\b(d|points|x1|y1|x2|y2)\s*=\s*(["'])(.*?)\2/gs
+    );
+    for (const [, name = "", , text = ""] of attributes) {
+      shape.setAttribute(name, text);
+    }
+  }
+  function decodeDataSvg(value) {
+    const match = /data:image\/svg\+xml([^,]*),(.*)/is.exec(value);
+    if (!match) return null;
+    const [, meta = "", body = ""] = match;
+    if (body.length > MAX_DATA_SVG_LENGTH) return null;
+    try {
+      if (/;base64/i.test(meta)) {
+        return atob(body.replace(/["')\s]+$/, ""));
+      }
+      return decodeURIComponent(body).replaceAll('\\"', '"');
+    } catch {
+      return null;
+    }
+  }
+
   // src/core/findCloseCandidates/rules.ts
   var CLOSE_LABEL_EXACT = /^(close|dismiss|閉じる|とじる|消す|skip|スキップ)$/i;
   var CLOSE_LABEL_PARTIAL = /(close|dismiss|閉じる|とじる|消す|skip|スキップ)/i;
   var CLOSE_TEXT = /^(×|✕|✖|╳|x|⊗|close|☒|閉じる|とじる|skip|スキップ|消す|非表示)$/i;
   var CLOSE_TEXT_PARTIAL = /(close|閉じる|とじる|skip|スキップ|消す|非表示)/i;
   var CLOSE_IDCLS = /(close|dismiss|btn-x(?![a-z])|icon-x(?![a-z])|btn-close|icon-close)/i;
-  var CLOSE_IDCLS_NG = /(disclos|enclos|closet)/i;
+  var CLOSE_IDCLS_NG = /[Dd]isclos|[Ee]nclos|[Cc]losets?(?![a-z])/g;
   var CORNER_THRESHOLD = 20;
   var FRAME_AREA_RATIO = 4;
   var CLOSE_IMG_NAME = /(close|batsu|x[_-]?(btn|button|icon)|[/_-]x[_.-])/i;
@@ -132,7 +230,7 @@
       score: 45,
       reason: "CLOSE_IDCLS\u5B8C\u5168\u4E00\u81F4\u307E\u305F\u306F\u90E8\u5206\u4E00\u81F4",
       isKeyRule: true,
-      condition: (ctx) => ctx.classList.some((cls) => CLOSE_IDCLS.test(cls)) || CLOSE_IDCLS.test(ctx.id)
+      condition: (ctx) => ctx.classList.some((cls) => hasCloseWord(cls)) || hasCloseWord(ctx.id)
     },
     {
       score: 40,
@@ -162,6 +260,29 @@
       reason: "before/after\u64EC\u4F3C\u8981\u7D20\u3067 \xD7 \u306E\u5F62\u3092\u3057\u3066\u3044\u308B",
       isKeyRule: true,
       condition: hasBeforeAfterCssX
+    },
+    {
+      score: 40,
+      reason: "SVG\u304C\xD7\u306E\u5F62",
+      isKeyRule: true,
+      condition: (ctx) => ctx.elem instanceof ctx.win.SVGSVGElement && ctx.rect.width <= 60 && looksLikeX(ctx.elem)
+    },
+    {
+      score: 40,
+      reason: "\u80CC\u666F\u30FB\u753B\u50CF\u306ESVG\u304C\xD7\u306E\u5F62",
+      isKeyRule: true,
+      condition: (ctx) => {
+        if (ctx.rect.width > 60) return false;
+        const images = [
+          ctx.cs.backgroundImage,
+          ctx.win.getComputedStyle(ctx.elem, "::before").backgroundImage,
+          ctx.win.getComputedStyle(ctx.elem, "::after").backgroundImage
+        ];
+        if (ctx.elem instanceof ctx.win.HTMLImageElement) {
+          images.push(ctx.elem.src);
+        }
+        return images.some(dataSvgLooksLikeX);
+      }
     },
     {
       score: 35,
@@ -205,11 +326,6 @@
       condition: isInLinkAnchor
     },
     {
-      score: -45,
-      reason: "CLOSE_IDCLS_NG\u5B8C\u5168\u4E00\u81F4\u307E\u305F\u306F\u90E8\u5206\u4E00\u81F4",
-      condition: (ctx) => ctx.classList.some((cls) => CLOSE_IDCLS_NG.test(cls)) || CLOSE_IDCLS_NG.test(ctx.id)
-    },
-    {
       score: -20,
       reason: 'CLOSE_TEXT \u306B\u4E00\u81F4\u3059\u308B\u304C\u3001\u8FD1\u304F\u306B <input type="search"> \u3084\u30D5\u30A9\u30FC\u30E0\u304C\u3042\u308B',
       condition: (ctx) => {
@@ -227,6 +343,14 @@
         const r = m.getBoundingClientRect();
         return r.width > 40 || r.height > 40;
       })
+    },
+    {
+      score: -100,
+      reason: "SNS\u95A2\u9023\u306Eclass/id \uFF08\u4E3B\u306Bx.com\u3078\u306E\u30EA\u30F3\u30AF\u5BFE\u7B56\uFF09",
+      condition: (ctx) => {
+        const xLikeIdCls = /(sns|social|share)/i;
+        return ctx.classList.some((cls) => xLikeIdCls.test(cls)) || xLikeIdCls.test(ctx.id);
+      }
     }
   ];
   function hasFixedAncestor(ctx) {
@@ -276,6 +400,9 @@
     if (!href || href.startsWith("#") || href.startsWith("javascript:"))
       return false;
     return true;
+  }
+  function hasCloseWord(value) {
+    return CLOSE_IDCLS.test(value.replace(CLOSE_IDCLS_NG, ""));
   }
 
   // src/core/findCloseCandidates/util.ts
@@ -358,12 +485,17 @@
   function preFilter(elem) {
     const win = getFrameWindow(elem);
     if (!win) return null;
+    if (isMathTag(elem)) return null;
     const rect = elem.getBoundingClientRect();
     if (!isProperSize(rect) || !isOnScreen(rect, win)) return null;
     if (isSVGComponent(elem, win)) return null;
     const cs = win.getComputedStyle(elem);
-    if (isHidden(cs)) return null;
+    if (!isVisible(elem, cs)) return null;
     return { rect, cs };
+  }
+  function isMathTag(elem) {
+    const MATH_SELECTOR = "mjx-container, .MathJax, .katex, math";
+    return !!elem.closest(MATH_SELECTOR);
   }
   function isOnScreen(rect, win) {
     if (rect.bottom < 0 || rect.top > win.innerHeight) return false;
@@ -378,8 +510,15 @@
     if (rect.width <= MIN_SIZE || rect.height <= MIN_SIZE) return false;
     return true;
   }
-  function isHidden(cs) {
-    return cs.display === "none" || cs.visibility === "hidden" || +cs.opacity === 0;
+  function isVisible(elem, cs) {
+    if (typeof elem.checkVisibility === "function") {
+      return elem.checkVisibility({
+        opacityProperty: true,
+        visibilityProperty: true,
+        contentVisibilityAuto: true
+      });
+    }
+    return cs.display !== "none" && cs.visibility !== "hidden" && Number(cs.opacity) !== 0;
   }
   function isSVGComponent(elem, win) {
     return elem instanceof win.SVGElement && !(elem instanceof win.SVGSVGElement);
