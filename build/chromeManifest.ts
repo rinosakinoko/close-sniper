@@ -26,12 +26,12 @@ export const generateChromeManifestJson = (js: string[]) => {
       // - 16px ツールバー用
       // - 48px 拡張機能の管理画面用
       // - 128px ストア用
-      // icons: {
-      //   16: "icons/16.png",
-      //   48: "icons/48.png",
-      //   128: "icons/128.png",
-      // },
-
+      icons: {
+        "16": "icons/icon16.png",
+        "32": "icons/icon32.png",
+        "48": "icons/icon48.png",
+        "128": "icons/icon128.png",
+      },
       // ── 権限 ───────────────────────────────
 
       // 今は追加の権限を要求しない。

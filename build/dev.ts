@@ -36,6 +36,10 @@ await buildBookmarklet(
  * Chrome拡張のビルド
  * *******************/
 fs.mkdirSync("dist/dev/chrome", { recursive: true });
+fs.cpSync("assets/icons", "dist/dev/chrome/icons", {
+  recursive: true,
+  filter: (src) => fs.statSync(src).isDirectory() || src.endsWith(".png"),
+});
 
 await build({
   entryPoints: ["src/entry/chrome.ts"],

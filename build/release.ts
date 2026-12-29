@@ -34,6 +34,12 @@ await buildBookmarklet(
  * Chrome拡張のビルド
  * *******************/
 fs.mkdirSync("dist/chrome", { recursive: true });
+
+fs.cpSync("assets/icons", "dist/chrome/icons", {
+  recursive: true,
+  filter: (src) => fs.statSync(src).isDirectory() || src.endsWith(".png"),
+});
+
 fs.writeFileSync(
   "dist/chrome/manifest.json",
   generateChromeManifestJson([`${pkg.name}.js`]),
