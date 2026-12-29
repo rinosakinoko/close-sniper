@@ -3,6 +3,7 @@ i: 大文字小文字を区別しない
 ^ $: 完全一致
 */
 
+import { dataSvgLooksLikeX, looksLikeX } from "./rule.svg.js";
 import type { ElemContext, ScoreRule } from "./types.js";
 
 const CLOSE_LABEL_EXACT = /^(close|dismiss|閉じる|とじる|消す|skip|スキップ)$/i;
@@ -13,7 +14,9 @@ const CLOSE_TEXT_PARTIAL = /(close|閉じる|とじる|skip|スキップ|消す|
 // btn-xs 「小」や btn-xl「大」などを避けるために、xの前後に[a-z]がある場合は除外する
 const CLOSE_IDCLS =
   /(close|dismiss|btn-x(?![a-z])|icon-x(?![a-z])|btn-close|icon-close)/i;
-const CLOSE_IDCLS_NG = /(disclos|enclos|closet)/i;
+// snsはx.com対策で。
+const CLOSE_IDCLS_NG = /[Dd]isclos|[Ee]nclos|[Cc]losets?(?![a-z])/g;
+
 const CORNER_THRESHOLD = 20; // 隅とみなす距離の閾値（ピクセル）
 const FRAME_AREA_RATIO = 4; // 面積が自分の4倍以上の要素を「枠」とみなす
 const CLOSE_IMG_NAME = /(close|batsu|x[_-]?(btn|button|icon)|[/_-]x[_.-])/i;
@@ -79,8 +82,7 @@ export const scoreRules: ScoreRule[] = [
     reason: "CLOSE_IDCLS完全一致または部分一致",
     isKeyRule: true,
     condition: (ctx) =>
-      ctx.classList.some((cls) => CLOSE_IDCLS.test(cls)) ||
-      CLOSE_IDCLS.test(ctx.id),
+      ctx.classList.some((cls) => hasCloseWord(cls)) || hasCloseWord(ctx.id),
   },
   {
     score: 40,
@@ -111,6 +113,32 @@ export const scoreRules: ScoreRule[] = [
     reason: "before/after擬似要素で × の形をしている",
     isKeyRule: true,
     condition: hasBeforeAfterCssX,
+  },
+  {
+    score: 40,
+    reason: "SVGが×の形",
+    isKeyRule: true,
+    condition: (ctx) =>
+      ctx.elem instanceof ctx.win.SVGSVGElement &&
+      ctx.rect.width <= 60 &&
+      looksLikeX(ctx.elem),
+  },
+  {
+    score: 40,
+    reason: "背景・画像のSVGが×の形",
+    isKeyRule: true,
+    condition: (ctx) => {
+      if (ctx.rect.width > 60) return false;
+      const images = [
+        ctx.cs.backgroundImage,
+        ctx.win.getComputedStyle(ctx.elem, "::before").backgroundImage,
+        ctx.win.getComputedStyle(ctx.elem, "::after").backgroundImage,
+      ];
+      if (ctx.elem instanceof ctx.win.HTMLImageElement) {
+        images.push(ctx.elem.src);
+      }
+      return images.some(dataSvgLooksLikeX);
+    },
   },
   {
     score: 35,
@@ -163,13 +191,6 @@ export const scoreRules: ScoreRule[] = [
     condition: isInLinkAnchor,
   },
   {
-    score: -45,
-    reason: "CLOSE_IDCLS_NG完全一致または部分一致",
-    condition: (ctx) =>
-      ctx.classList.some((cls) => CLOSE_IDCLS_NG.test(cls)) ||
-      CLOSE_IDCLS_NG.test(ctx.id),
-  },
-  {
     score: -20,
     reason:
       'CLOSE_TEXT に一致するが、近くに <input type="search"> やフォームがある',
@@ -193,6 +214,17 @@ export const scoreRules: ScoreRule[] = [
         const r = m.getBoundingClientRect();
         return r.width > 40 || r.height > 40; // ×アイコンくらいの小さい画像は除く
       }),
+  },
+  {
+    score: -100,
+    reason: "SNS関連のclass/id （主にx.comへのリンク対策）",
+    condition: (ctx) => {
+      const xLikeIdCls = /(sns|social|share)/i;
+      return (
+        ctx.classList.some((cls) => xLikeIdCls.test(cls)) ||
+        xLikeIdCls.test(ctx.id)
+      );
+    },
   },
 ];
 
@@ -265,4 +297,11 @@ function isInLinkAnchor(ctx: ElemContext): boolean {
   if (!href || href.startsWith("#") || href.startsWith("javascript:"))
     return false;
   return true;
+}
+
+/**
+ * NGワードは検査から外す
+ */
+function hasCloseWord(value: string): boolean {
+  return CLOSE_IDCLS.test(value.replace(CLOSE_IDCLS_NG, ""));
 }
