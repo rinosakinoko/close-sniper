@@ -7,10 +7,20 @@ import { dataSvgLooksLikeX, looksLikeX } from "./rule.svg.js";
 import type { ElemContext, ScoreRule } from "./types.js";
 
 const CLOSE_LABEL_EXACT = /^(close|dismiss|閉じる|とじる|消す|skip|スキップ)$/i;
-const CLOSE_LABEL_PARTIAL = /(close|dismiss|閉じる|とじる|消す|skip|スキップ)/i;
+
 const CLOSE_TEXT =
   /^(×|✕|✖|╳|x|⊗|close|☒|閉じる|とじる|skip|スキップ|消す|非表示)$/i;
-const CLOSE_TEXT_PARTIAL = /(close|閉じる|とじる|skip|スキップ|消す|非表示)/i;
+
+// 英単語は、単語として区切れているときだけ一致させる
+// 前後が英数字・_・- なら、別の単語の一部とみなす
+const CLOSE_LABEL_PARTIAL =
+  /(^|[^\w-])(close|dismiss|skip)(?![\w-])|閉じる|とじる|消す|スキップ/i;
+const CLOSE_TEXT_PARTIAL =
+  /(^|[^\w-])(close|skip)(?![\w-])|閉じる|とじる|スキップ|消す|非表示/i;
+
+/** これより長い文章は、ボタンの文字ではなく説明文とみなす */
+const MAX_PARTIAL_LENGTH = 30;
+
 // btn-xs 「小」や btn-xl「大」などを避けるために、xの前後に[a-z]がある場合は除外する
 const CLOSE_IDCLS =
   /(close|dismiss|btn-x(?![a-z])|icon-x(?![a-z])|btn-close|icon-close)/i;
@@ -60,13 +70,16 @@ export const scoreRules: ScoreRule[] = [
     reason: "CLOSE_TEXT部分一致",
     isKeyRule: true,
     condition: (ctx) =>
-      !CLOSE_TEXT.test(ctx.text) && CLOSE_TEXT_PARTIAL.test(ctx.text),
+      ctx.text.length <= MAX_PARTIAL_LENGTH &&
+      !CLOSE_TEXT.test(ctx.text) &&
+      CLOSE_TEXT_PARTIAL.test(ctx.text),
   },
   {
     score: 40,
     reason: "CLOSE_BEFORE_TEXT部分一致",
     isKeyRule: true,
     condition: (ctx) =>
+      ctx.beforeText.length <= MAX_PARTIAL_LENGTH &&
       !CLOSE_TEXT.test(ctx.beforeText) &&
       CLOSE_TEXT_PARTIAL.test(ctx.beforeText),
   },
@@ -75,7 +88,9 @@ export const scoreRules: ScoreRule[] = [
     reason: "CLOSE_AFTER_TEXT部分一致",
     isKeyRule: true,
     condition: (ctx) =>
-      !CLOSE_TEXT.test(ctx.afterText) && CLOSE_TEXT_PARTIAL.test(ctx.afterText),
+      ctx.afterText.length <= MAX_PARTIAL_LENGTH &&
+      !CLOSE_TEXT.test(ctx.afterText) &&
+      CLOSE_TEXT_PARTIAL.test(ctx.afterText),
   },
   {
     score: 45,
@@ -293,9 +308,15 @@ function isBgImgUrlButtonish(ctx: ElemContext): boolean {
 
 function isInLinkAnchor(ctx: ElemContext): boolean {
   const a = ctx.elem.closest("a[href]");
-  const href = a?.getAttribute("href")?.trim();
-  if (!href || href.startsWith("#") || href.startsWith("javascript:"))
-    return false;
+  if (!a) return false;
+  const href = a.getAttribute("href")?.trim();
+
+  if (!href) return false;
+  // 閉じるボタンでよく使う#、#!、#closeだけを見逃す
+  // それ以外はページ内リンクでも除外する
+  if (/^#(!|close)?$/i.test(href)) return false;
+  if (href.startsWith("javascript:")) return false;
+
   return true;
 }
 

@@ -167,9 +167,10 @@
 
   // src/core/findCloseCandidates/rules.ts
   var CLOSE_LABEL_EXACT = /^(close|dismiss|閉じる|とじる|消す|skip|スキップ)$/i;
-  var CLOSE_LABEL_PARTIAL = /(close|dismiss|閉じる|とじる|消す|skip|スキップ)/i;
   var CLOSE_TEXT = /^(×|✕|✖|╳|x|⊗|close|☒|閉じる|とじる|skip|スキップ|消す|非表示)$/i;
-  var CLOSE_TEXT_PARTIAL = /(close|閉じる|とじる|skip|スキップ|消す|非表示)/i;
+  var CLOSE_LABEL_PARTIAL = /(^|[^\w-])(close|dismiss|skip)(?![\w-])|閉じる|とじる|消す|スキップ/i;
+  var CLOSE_TEXT_PARTIAL = /(^|[^\w-])(close|skip)(?![\w-])|閉じる|とじる|スキップ|消す|非表示/i;
+  var MAX_PARTIAL_LENGTH = 30;
   var CLOSE_IDCLS = /(close|dismiss|btn-x(?![a-z])|icon-x(?![a-z])|btn-close|icon-close)/i;
   var CLOSE_IDCLS_NG = /[Dd]isclos|[Ee]nclos|[Cc]losets?(?![a-z])/g;
   var CORNER_THRESHOLD = 20;
@@ -212,19 +213,19 @@
       score: 40,
       reason: "CLOSE_TEXT\u90E8\u5206\u4E00\u81F4",
       isKeyRule: true,
-      condition: (ctx) => !CLOSE_TEXT.test(ctx.text) && CLOSE_TEXT_PARTIAL.test(ctx.text)
+      condition: (ctx) => ctx.text.length <= MAX_PARTIAL_LENGTH && !CLOSE_TEXT.test(ctx.text) && CLOSE_TEXT_PARTIAL.test(ctx.text)
     },
     {
       score: 40,
       reason: "CLOSE_BEFORE_TEXT\u90E8\u5206\u4E00\u81F4",
       isKeyRule: true,
-      condition: (ctx) => !CLOSE_TEXT.test(ctx.beforeText) && CLOSE_TEXT_PARTIAL.test(ctx.beforeText)
+      condition: (ctx) => ctx.beforeText.length <= MAX_PARTIAL_LENGTH && !CLOSE_TEXT.test(ctx.beforeText) && CLOSE_TEXT_PARTIAL.test(ctx.beforeText)
     },
     {
       score: 40,
       reason: "CLOSE_AFTER_TEXT\u90E8\u5206\u4E00\u81F4",
       isKeyRule: true,
-      condition: (ctx) => !CLOSE_TEXT.test(ctx.afterText) && CLOSE_TEXT_PARTIAL.test(ctx.afterText)
+      condition: (ctx) => ctx.afterText.length <= MAX_PARTIAL_LENGTH && !CLOSE_TEXT.test(ctx.afterText) && CLOSE_TEXT_PARTIAL.test(ctx.afterText)
     },
     {
       score: 45,
@@ -396,9 +397,11 @@
   }
   function isInLinkAnchor(ctx) {
     const a = ctx.elem.closest("a[href]");
-    const href = a?.getAttribute("href")?.trim();
-    if (!href || href.startsWith("#") || href.startsWith("javascript:"))
-      return false;
+    if (!a) return false;
+    const href = a.getAttribute("href")?.trim();
+    if (!href) return false;
+    if (/^#(!|close)?$/i.test(href)) return false;
+    if (href.startsWith("javascript:")) return false;
     return true;
   }
   function hasCloseWord(value) {
@@ -476,7 +479,7 @@
     return elem.nodeType === Node.ELEMENT_NODE && typeof elem.onclick === "function";
   }
   function seemsClickable(elem, cs) {
-    return elem.matches("a,button,[role=button],[onclick]") || cs.cursor === "pointer";
+    return elem.matches("a,button,[role=button],[onclick]") || cs.cursor === "pointer" || elem.hasAttribute("tabindex") && Number(elem.getAttribute("tabindex")) >= 0;
   }
 
   // src/core/findCloseCandidates/preFilter.ts
