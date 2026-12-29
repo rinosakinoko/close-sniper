@@ -1,5 +1,9 @@
 # chrome/userscript メモ
 
+```bash
+cd dist/chrome && zip -r ../close-sniper-chrome.zip .
+```
+
 ## 概要
 
 - iframe貫通: 一番上のフレームにしかコントローラーを作らず、iframe内には閉じるボタン探すロジックとクリック代行(スパイ)を入れる。コントローラーとスパイはpostMessageで通信する。両方content worldで動かす。

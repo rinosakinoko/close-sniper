@@ -23,7 +23,7 @@ export function fire(elem: Element): boolean {
   const y = rect.top + rect.height / 2;
 
   // 要素が属するウィンドウのコンストラクタを使う（iframe対策）
-  const W = win as typeof window;
+  const W = win;
   const P = W.PointerEvent as typeof PointerEvent | undefined; // 古いSafari対策
   const M = W.MouseEvent;
 

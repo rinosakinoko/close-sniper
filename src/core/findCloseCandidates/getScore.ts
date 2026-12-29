@@ -110,7 +110,9 @@ function isNativeClickable(elem: Element): boolean {
 }
 
 function hasTabIndex(elem: Element): boolean {
-  return elem.hasAttribute("tabindex");
+  //tabindexが負の値の場合は、押せないことを明示している可能性が高い(常識的な実装者なら、tabindex=-1の要素は押せないことを明示するために使うはず)
+  const value = elem.getAttribute("tabindex");
+  return value !== null && Number(value) >= 0;
 }
 
 function hasOnClick(elem: Element): boolean {
@@ -123,10 +125,6 @@ function hasOnClick(elem: Element): boolean {
 
 function seemsClickable(elem: Element, cs: CSSStyleDeclaration): boolean {
   return (
-    elem.matches("a,button,[role=button],[onclick]") ||
-    cs.cursor === "pointer" ||
-    (elem.hasAttribute("tabindex") &&
-      Number(elem.getAttribute("tabindex")) >= 0)
-    //tabindexが負の値の場合は、押せないことを明示している可能性が高い(常識的な実装者なら、tabindex=-1の要素は押せないことを明示するために使うはず)
+    elem.matches("a,button,[role=button],[onclick]") || cs.cursor === "pointer"
   );
 }

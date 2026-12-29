@@ -27,12 +27,14 @@ export type KeyboardManagerOptions = {
  */
 export class KeyboardManager {
   private isActive = false;
-  private isActivateKey: (e: KeyboardEvent) => boolean;
-  private isDeactivateKey: (e: KeyboardEvent) => boolean;
-  private onActivateKey: () => void;
-  private onDeactivateKey: () => void;
-  private keyMap: KeyMap;
-  private repeatNotAllowdKeys: Set<string>;
+  /** keydownを止めたキー。離したときのkeyupも止めるために覚えておく */
+  private readonly swallowedCodes = new Set<string>();
+  private readonly isActivateKey: (e: KeyboardEvent) => boolean;
+  private readonly isDeactivateKey: (e: KeyboardEvent) => boolean;
+  private readonly onActivateKey: () => void;
+  private readonly onDeactivateKey: () => void;
+  private readonly keyMap: KeyMap;
+  private readonly repeatNotAllowdKeys: Set<string>;
 
   constructor(opts: KeyboardManagerOptions) {
     this.isActivateKey = opts.isActivateKey;
@@ -74,28 +76,41 @@ export class KeyboardManager {
   }
 
   // イベントリスナーに渡すので、this固定用にアロー関数にしておく。JSのthisの仕様ややこしいので適宜復習しようね
-  private handleKeyDown = (e: KeyboardEvent) => {
+  private readonly handleKeyDown = (e: KeyboardEvent) => {
     if (e.isComposing) return; // IME入力中は無視
+    // 前回のkeyupを取り逃していても、ここで忘れる
+    this.swallowedCodes.delete(e.code);
 
     if (!this.isActive) {
       if (!this.isActivateKey(e)) return;
-      this.swallow(e);
+      this.swallowKeyDown(e);
       this.onActivateKey();
       return;
     }
 
     // --以下モード中 --
-    this.swallow(e);
-
-    if (this.isDeactivateKey(e)) return this.onDeactivateKey();
+    if (this.isDeactivateKey(e)) {
+      this.swallowKeyDown(e);
+      return this.onDeactivateKey();
+    }
+    const action = this.keyMap[e.code];
+    // 使わないキーと、Ctrl+Cなどの組み合わせはページに渡す
+    if (!action || e.ctrlKey || e.metaKey || e.altKey) return;
+    this.swallowKeyDown(e);
     if (e.repeat && this.repeatNotAllowdKeys.has(e.key)) return;
-    this.keyMap[e.code]?.();
+    action();
   };
 
   /** keyupも止めないと、ページが反応する可能性ある */
-  private handleKeyUp = (e: KeyboardEvent) => {
-    if (this.isActive) this.swallow(e);
+  private readonly handleKeyUp = (e: KeyboardEvent) => {
+    if (this.swallowedCodes.delete(e.code)) this.swallow(e);
   };
+
+  /** keydownを止めて、あとで来るkeyupも止められるように覚えておく */
+  private swallowKeyDown(e: KeyboardEvent) {
+    this.swallowedCodes.add(e.code);
+    this.swallow(e);
+  }
 
   private swallow(e: KeyboardEvent) {
     e.preventDefault();

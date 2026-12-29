@@ -36,6 +36,10 @@ await buildBookmarklet(
  * Chrome拡張のビルド
  * *******************/
 fs.mkdirSync("dist/dev/chrome", { recursive: true });
+fs.cpSync("assets/icons", "dist/dev/chrome/icons", {
+  recursive: true,
+  filter: (src) => fs.statSync(src).isDirectory() || src.endsWith(".png"),
+});
 
 await build({
   entryPoints: ["src/entry/chrome.ts"],
@@ -46,6 +50,14 @@ await build({
   banner: {
     js: generateLicenseHeader("Elite (Chrome Extension)", true),
   },
+});
+
+await build({
+  entryPoints: ["src/entry/chrome-background.ts"],
+  bundle: true,
+  format: "iife",
+  outfile: "dist/dev/chrome/background.js",
+  charset: "utf8",
 });
 fs.writeFileSync(
   "dist/dev/chrome/manifest.json",
