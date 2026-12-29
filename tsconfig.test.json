@@ -1,0 +1,42 @@
+{
+  "compilerOptions": {
+    // File Layout
+    "composite": true,
+    // 👆️ある tsconfig ファイルを別の tsconfig ファイルから「サブプロジェクトとして参照（references）できるようにする」ための設定オプション
+    "rootDir": "./tests",
+    // "noEmit": true,
+    "emitDeclarationOnly": true,
+
+    // Environment Settings
+    "module": "nodenext",
+    "target": "esnext",
+
+    //「このコードが動く環境には、どんな機能が最初からあるか」をTypeScriptに教える設定
+    "lib": ["esnext", "ES2022", "DOM", "DOM.Iterable"],
+    "types": ["node"],
+
+    // Module & Node.js Direct Execution
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "noUncheckedSideEffectImports": true,
+    "moduleDetection": "force",
+
+    // Stricter Typechecking & Style Options
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitReturns": true,
+    "noImplicitOverride": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "noPropertyAccessFromIndexSignature": true,
+    "skipLibCheck": true,
+
+    //package.jsonを読み込みたい
+    "resolveJsonModule": true
+  },
+  "include": ["./tests"]
+}

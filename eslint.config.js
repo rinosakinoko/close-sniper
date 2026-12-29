@@ -6,7 +6,13 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import { fileURLToPath } from "node:url";
 
 export default defineConfig(
-  globalIgnores(["dist"]),
+  globalIgnores([
+    "dist",
+    ".tmp",
+    "fixtures-raw",
+    "playwright-report",
+    "test-results",
+  ]),
   {
     files: ["**/*.{js,mjs,cjs,ts,mts,cts}"],
     plugins: { js },
@@ -26,7 +32,7 @@ export default defineConfig(
       },
     },
     rules: {
-      "@typescript-eslint/no-floating-promises": "warn",
+      "@typescript-eslint/no-floating-promises": "error",
       "@typescript-eslint/no-explicit-any": "warn",
       "@typescript-eslint/switch-exhaustiveness-check": "error",
       "@typescript-eslint/only-throw-error": "warn",
@@ -58,5 +64,11 @@ export default defineConfig(
     plugins: { css },
     language: "css/css",
     extends: ["css/recommended"],
+  },
+  {
+    files: ["tests/**/*.ts"],
+    rules: {
+      "@typescript-eslint/consistent-type-assertions": "off",
+    },
   },
 );

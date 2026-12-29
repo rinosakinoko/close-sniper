@@ -12,18 +12,22 @@
   },
   "homepage": "https://github.com/rinosakinoko/close-sniper",
   "scripts": {
-    "build": "node build/release.ts && node build/dev.ts"
+    "build": "node build/release.ts && node build/dev.ts",
+    "build:test": "esbuild src/core/findCloseCandidates/index.ts --bundle --format=iife --global-name=CS --outfile=.tmp/test-core.js",
+    "test": "tsc --noEmit && playwright test"
   },
   "devDependencies": {
     "@eslint/css": "^2.0.1",
     "@eslint/js": "^10.0.1",
     "@eslint/json": "^2.1.2",
-    "@eslint/markdown": "^9.1.0",
+    "@eslint/markdown": "^7.5.1",
+    "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
     "esbuild": "0.28.2",
     "eslint": "^10.17.0",
     "globals": "^17.15.1",
     "jiti": "^2.7.0",
+    "playwright": "^1.66.1",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.77.0"
   }
