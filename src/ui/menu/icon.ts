@@ -1,4 +1,4 @@
-import { RETICLE_ICON } from "./../common.js";
+import { createSvgIcon, RETICLE } from "../svg.js";
 import { MENU_ICON_SIZE, MENU_MARGIN } from "./config.js";
 import iconCss from "./icon.css";
 
@@ -54,8 +54,8 @@ export class MenuIcon {
       btn.tabIndex = -1; // Tabでは止まらないようにする
       btn.addEventListener("mousedown", (e) => e.preventDefault()); // クリック時にフォーカスが当たらないようにする
       btn.setAttribute("aria-keyshortcuts", "Alt+Shift+X"); // todo: ショートカットを差し替えた場合にこれも変わるように実装してね
-      btn.setAttribute("aria-label", "広告の閉じるボタンを探す");
-      btn.innerHTML = RETICLE_ICON;
+
+      btn.append(createSvgIcon(RETICLE));
     }
 
     this.style = style;
@@ -90,6 +90,14 @@ export class MenuIcon {
     };
     this.iconBtn.style.left = `${this.moveTarget.left}px`;
     this.iconBtn.style.top = `${this.moveTarget.top}px`;
+  }
+
+  setOpen(open: boolean) {
+    this.iconBtn.setAttribute("aria-expanded", String(open));
+    this.iconBtn.setAttribute(
+      "aria-label",
+      open ? "CloseSniperを終了する" : "広告の閉じるボタンを探す",
+    );
   }
 
   getCenter() {

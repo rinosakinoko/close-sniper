@@ -3,7 +3,7 @@ import candidateCss from "./candidate-marker.css";
 
 export class HighlightManager {
   // 最後のdestroyの全数調査で確実にremoveするために、weakmapではなく普通のmapで保持する。
-  private styleInjectedDocMap = new Map<Document, HTMLStyleElement>();
+  private readonly styleInjectedDocMap = new Map<Document, HTMLStyleElement>();
   private readonly HIGHLIGHT_CLASS = "close-sniper-candidate";
 
   constructor() {}
@@ -42,6 +42,7 @@ export class HighlightManager {
     const existing = this.styleInjectedDocMap.get(doc);
     if (existing?.isConnected) return;
 
+    // eslintではUnnecessary conditionalって警告が出るけど実際特殊な状況下ではnullになることがあるので、nullチェックは残す
     const container = doc.head ?? doc.documentElement ?? doc.body;
     if (!container) return;
 

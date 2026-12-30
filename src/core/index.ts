@@ -1,9 +1,6 @@
-import {
+export {
   findCloseCandidatesDeep,
   frameOffset,
-  type PositionedCandidate,
+  type PositionedCandidate as CloseCandidate,
 } from "./findCloseCandidates/index.js";
-import { fire, releaseFocusFromIframe } from "./fire.js";
-
-export { fire, findCloseCandidatesDeep, releaseFocusFromIframe, frameOffset };
-export type { PositionedCandidate as CloseCandidate };
+export { fire, releaseFocusFromIframe } from "./fire.js";

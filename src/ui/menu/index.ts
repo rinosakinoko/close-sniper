@@ -38,6 +38,7 @@ export class MenuManager {
 
     this.syncMenu(); // アイコンの位置が変わっている可能性があるので、開く前に位置を同期しておく
     this.actionMenu.setOpen(true);
+    this.icon.setOpen(true);
 
     this.opening = false;
   };
@@ -45,6 +46,7 @@ export class MenuManager {
   close = () => {
     if (!this.actionMenu.isOpen()) return;
     this.actionMenu.setOpen(false);
+    this.icon.setOpen(false);
   };
 
   isOpen = () => this.actionMenu.isOpen();

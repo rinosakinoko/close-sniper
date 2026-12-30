@@ -1,4 +1,4 @@
-import { RETICLE_ICON } from "./common.js";
+import { createSvgIcon, RETICLE } from "./svg.js";
 import toastCss from "./toast.css";
 
 export type ToastOptions = {
@@ -19,7 +19,7 @@ export function popToast(opt: ToastOptions) {
 
   const logo = document.createElement("span");
   logo.classList.add("logo-on-toast");
-  logo.innerHTML = RETICLE_ICON;
+  logo.append(createSvgIcon(RETICLE));
 
   // 既存のトーストを消す
   opt.root.querySelectorAll(".toast").forEach((el) => el.remove());

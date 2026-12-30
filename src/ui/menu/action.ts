@@ -1,8 +1,13 @@
 import { MENU_ICON_SIZE } from "./config.js";
 import actionCss from "./action.css";
 
+/**
+ * @property content: ボタンの中身（文字列でもNodeでも可）
+ * @property ariaLabel: アクセシビリティのためのラベル
+ */
 export type ActionDef = {
-  text: string;
+  ariaLabel: string;
+  content: () => Node | string;
   className: string;
   onClick: () => void;
 };
@@ -125,10 +130,15 @@ export function createActionMenu(opts: ActionMenuOptions): ActionMenu {
     const total = SPREAD_DEG[spread];
 
     const d = deriveSimpleDirection(angleToQuadrant(direction));
+    /** メニューが右に配置された場合に上下ひっくり返すためのフラグ
+     *
+     * 計算上、左右の端と四隅の6か所すべてで、prevがnextより上に来るようにしたいので。このファイルでprev/nextの話を書くと責任もれてるけどまあ。。。
+     */
+    const onRight = d > 90 && d < 270;
     actionBtns.forEach((btn, i) => {
       // n=3 なら -1, 0, 1 → 中央のボタンが direction を向く
       const t = n === 1 ? 0 : (i / (n - 1)) * 2 - 1;
-      btn.updateAngle(d + (t * total) / 2);
+      btn.updateAngle(d + ((onRight ? -t : t) * total) / 2);
     });
   };
   layout();
@@ -172,7 +182,7 @@ function createActionBtn(opts: ActionBtnOptions): ActionBtn {
   const btn = document.createElement("button");
   btn.type = "button";
   btn.classList.add(opts.className, CNS.actionBtn);
-  btn.setAttribute("aria-label", opts.text);
+  btn.setAttribute("aria-label", opts.ariaLabel);
   btn.tabIndex = -1; // Tabでは止まらないようにする
   btn.addEventListener("mousedown", (e) => e.preventDefault()); // クリック時にフォーカスが当たらないようにする
   btn.style.setProperty("--action-btn-size", `${ACTION_BTN_SIZE}px`);
@@ -184,7 +194,7 @@ function createActionBtn(opts: ActionBtnOptions): ActionBtn {
 
   const inner = document.createElement("span");
   inner.className = CNS.actionBtnInner;
-  inner.textContent = opts.text;
+  inner.append(opts.content());
   btn.appendChild(inner);
 
   btn.addEventListener("click", (e) => {
