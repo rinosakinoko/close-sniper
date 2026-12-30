@@ -1,10 +1,12 @@
 import type { PositionedCandidate } from "../core/findCloseCandidates/index.js";
+import { addStyles } from "../ui/index.js";
 import candidateCss from "./candidate-marker.css";
 
 export class HighlightManager {
   // 最後のdestroyの全数調査で確実にremoveするために、weakmapではなく普通のmapで保持する。
-  private readonly styleInjectedDocMap = new Map<Document, HTMLStyleElement>();
+
   private readonly HIGHLIGHT_CLASS = "close-sniper-candidate";
+  private readonly styleCleanups = new Map<Document, () => void>();
 
   constructor() {}
 
@@ -34,34 +36,24 @@ export class HighlightManager {
   }
 
   destroy() {
-    this.styleInjectedDocMap.forEach((style) => style.remove());
-    this.styleInjectedDocMap.clear(); // weakMapではないので、iframeが消えても参照が残っている場合があるので参照をクリアする
+    this.styleCleanups.forEach((cleanup) => cleanup());
+    this.styleCleanups.clear(); // weakMapではないので、iframeが消えても参照が残っている場合があるので参照をクリアする
   }
 
-  private injectStyles(doc: Document = document) {
-    const existing = this.styleInjectedDocMap.get(doc);
-    if (existing?.isConnected) return;
-
-    // eslintではUnnecessary conditionalって警告が出るけど実際特殊な状況下ではnullになることがあるので、nullチェックは残す
-    const container = doc.head ?? doc.documentElement ?? doc.body;
-    if (!container) return;
-
-    const style = doc.createElement("style");
-    style.textContent = candidateCss;
-    container.appendChild(style);
-    this.styleInjectedDocMap.set(doc, style);
+  private injectStyles(doc: Document) {
+    if (this.styleCleanups.has(doc)) return;
+    if (!doc.defaultView) return;
+    this.styleCleanups.set(doc, addStyles(doc, candidateCss));
   }
 
   /**
    * WeakMapではないので、定期的に破棄されたやつがいないか確認してクリーンに保つ
    */
   private refreshStyleInjectedDocs() {
-    for (const [doc, style] of this.styleInjectedDocMap) {
-      // styleが実際のDOMに接続されていないか、docのwindowが破棄されている場合は削除する
-      if (!style.isConnected || !doc.defaultView) {
-        style.remove();
-        this.styleInjectedDocMap.delete(doc);
-      }
+    for (const [doc, cleanup] of this.styleCleanups) {
+      if (doc.defaultView) continue;
+      cleanup();
+      this.styleCleanups.delete(doc);
     }
   }
 }

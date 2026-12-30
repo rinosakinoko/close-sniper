@@ -5,3 +5,4 @@ export { popToast } from "./toast.js";
 export type { MenuOptions } from "./menu/index.js";
 export { KeyboardManager } from "./keyboardManager.js";
 export { createSvgIcon, CHEVRON_DOWN, CHEVRON_UP, EXPLOSION } from "./svg.js";
+export { addStyles } from "./utils.js";
