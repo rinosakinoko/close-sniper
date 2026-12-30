@@ -43,6 +43,14 @@
     scale 0.2s cubic-bezier(0.3, 1.4, 0.5, 1);
 }
 
+.action-btn svg {
+  width: 100%;
+  height: 100%;
+  fill: none; /* fillは内側の塗りつぶし */
+  stroke: currentColor; /* strokeは線の色 */
+  stroke-width: 2;
+}
+
 .action-btn.action-btn-fire {
   background-color: black;
   color: #ff3f35;

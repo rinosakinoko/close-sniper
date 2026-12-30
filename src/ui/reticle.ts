@@ -1,5 +1,5 @@
-import { RETICLE_ICON } from "./common.js";
 import reticleCss from "./reticle.css";
+import { createSvgIcon, RETICLE } from "./svg.js";
 
 export type ReticleOptions = {
   root: ShadowRoot;
@@ -22,7 +22,7 @@ export function createReticle(opts: ReticleOptions): Reticle {
   reticle.className = "reticle";
   reticle.style.left = `${opts.xPx}px`;
   reticle.style.top = `${opts.yPx}px`;
-  reticle.innerHTML = RETICLE_ICON;
+  reticle.append(createSvgIcon(RETICLE));
   opts.root.appendChild(reticle);
 
   return {

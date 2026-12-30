@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name          CloseSniper
 // @namespace     https://github.com/rinosakinoko/close-sniper
-// @version       0.1.0
+// @version       0.1.1
 // @description   ポップアップ広告の閉じるボタンを秒で見つけて、正確に撃ち抜きます。広告の閉じるボタンを探すのに時間をかける必要はありません。小さすぎて誤タップしてしまう閉じるボタンにイライラする必要もありません。
 // @author        rinosakinoko
 // @license       MIT
