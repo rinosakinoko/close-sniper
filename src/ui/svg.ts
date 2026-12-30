@@ -72,6 +72,8 @@ export const RETICLE: readonly Shape[] = [
   line({ x: "2", y: "16" }, { x: "12", y: "16" }, "round", "arm"),
   line({ x: "20", y: "16" }, { x: "30", y: "16" }, "round", "arm"),
 ];
+// lineの順序注意！！CSSで×ボタンにする処理を加えているので順序変えるとCSSも変えないといけない。
+
 export const CHEVRON_UP: readonly Shape[] = [
   { tag: "path", attrs: { d: "M8 20 L16 12 L24 20" } },
 ];

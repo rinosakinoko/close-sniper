@@ -25,6 +25,10 @@
     opacity 0.15s,
     transform 0.15s cubic-bezier(0.3, 1.4, 0.5, 1);
 }
+.menu-icon[aria-expanded="true"] {
+  --main-color: gray;
+}
+
 .menu-icon:hover,
 .menu-icon:focus-visible,
 .menu-icon.dragging {
@@ -74,8 +78,22 @@
 }
 .menu-icon[aria-expanded="true"] .arm {
   stroke-dasharray: 14 20;
-  transform: rotate(135deg);
+  transform: rotate(135deg) translate(var(--dx, 0px), var(--dy, 0px));
 }
+/* アームの位置を真ん中に寄せて×ボタンにする
+順序注意！！SVGの定義との整合性を保つこと！！ */
+.menu-icon .arm:nth-of-type(1) {
+  --dy: 4px;
+} /* 上 → 下へ */
+.menu-icon .arm:nth-of-type(2) {
+  --dy: -4px;
+} /* 下 → 上へ */
+.menu-icon .arm:nth-of-type(3) {
+  --dx: 4px;
+} /* 左 → 右へ */
+.menu-icon .arm:nth-of-type(4) {
+  --dx: -4px;
+} /* 右 → 左へ */
 
 @media (prefers-reduced-motion: reduce) {
   .menu-icon .ring,
