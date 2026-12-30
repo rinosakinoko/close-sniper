@@ -33,8 +33,8 @@ export type ActionMenu = {
 
 // 扇の開き具合（両端のボタン同士の角度、度）
 const SPREAD_DEG: Record<SpreadType, number> = {
-  corner: 100,
-  side: 160,
+  corner: 105,
+  side: 130,
 };
 
 // アイコンサイズの「半径」 + アクションボタンの半径 + すき間 より大きくする

@@ -1257,8 +1257,8 @@
 
   // src/ui/menu/action.ts
   var SPREAD_DEG = {
-    corner: 100,
-    side: 160
+    corner: 105,
+    side: 130
   };
   var ACTION_BTN_SIZE = 48;
   var FIRE_BTN_RATIO = 1.5;
