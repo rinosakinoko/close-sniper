@@ -1,5 +1,6 @@
 import reticleCss from "./reticle.css";
 import { createSvgIcon, RETICLE } from "./svg.js";
+import { addStyles } from "./utils.js";
 
 export type ReticleOptions = {
   root: ShadowRoot;
@@ -14,10 +15,7 @@ export type Reticle = {
 };
 
 export function createReticle(opts: ReticleOptions): Reticle {
-  const style = document.createElement("style");
-  style.textContent = reticleCss;
-  opts.root.appendChild(style);
-
+  const removeStyles = addStyles(opts.root, reticleCss);
   const reticle = document.createElement("div");
   reticle.className = "reticle";
   reticle.style.left = `${opts.xPx}px`;
@@ -35,7 +33,7 @@ export function createReticle(opts: ReticleOptions): Reticle {
     },
     destroy() {
       reticle.remove();
-      style.remove();
+      removeStyles();
     },
   };
 }

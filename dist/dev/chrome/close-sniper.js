@@ -1,4 +1,4 @@
-/*! [DEBUG MODE] CloseSniper Elite (Chrome Extension) v0.1.2 | MIT License | (c) 2026 rinosakinoko | https://github.com/rinosakinoko/close-sniper */
+/*! [DEBUG MODE] CloseSniper Elite (Chrome Extension) v0.1.3 | MIT License | (c) 2026 rinosakinoko | https://github.com/rinosakinoko/close-sniper */
 (() => {
   // src/transport/protocol.ts
   var ATTR_CS_AGENT = "data-cs-agent";
@@ -621,14 +621,659 @@
     tmp.remove();
   }
 
+  // src/ui/svg.ts
+  var SVG_NS2 = "http://www.w3.org/2000/svg";
+  function createSvgIcon(shapes) {
+    const svg = document.createElementNS(SVG_NS2, "svg");
+    svg.setAttribute("viewBox", "0 0 32 32");
+    svg.setAttribute("aria-hidden", "true");
+    for (const { tag, attrs } of shapes) {
+      const el = document.createElementNS(SVG_NS2, tag);
+      for (const [name, value] of Object.entries(attrs)) {
+        el.setAttribute(name, value);
+      }
+      svg.appendChild(el);
+    }
+    return svg;
+  }
+  var line = (start, end, strokeLinecap = "round", className) => ({
+    tag: "line",
+    // 外側の端から中心(16,16)へ引く。向きが大事
+    attrs: {
+      class: className,
+      x1: start.x,
+      y1: start.y,
+      x2: end.x,
+      y2: end.y,
+      "stroke-linecap": strokeLinecap
+    }
+  });
+  var RETICLE = [
+    { tag: "circle", attrs: { class: "ring", cx: "16", cy: "16", r: "9" } },
+    { tag: "circle", attrs: { class: "ring", cx: "16", cy: "16", r: "4" } },
+    line({ x: "16", y: "2" }, { x: "16", y: "12" }, "round", "arm arm-top"),
+    line({ x: "16", y: "20" }, { x: "16", y: "30" }, "round", "arm arm-bottom"),
+    line({ x: "2", y: "16" }, { x: "12", y: "16" }, "round", "arm arm-left"),
+    line({ x: "20", y: "16" }, { x: "30", y: "16" }, "round", "arm arm-right")
+  ];
+  var CHEVRON_UP = [
+    {
+      tag: "path",
+      attrs: {
+        d: "M16 9L24 21H8Z",
+        fill: "currentColor",
+        "stroke-linejoin": "round"
+      }
+    }
+  ];
+  var CHEVRON_DOWN = [
+    {
+      tag: "path",
+      attrs: {
+        d: "M16 23L24 11H8Z",
+        fill: "currentColor",
+        "stroke-linejoin": "round"
+      }
+    }
+  ];
+  var EXPLOSION = [
+    {
+      tag: "path",
+      attrs: {
+        d: "M13.5 1.7Q16.5 12 19.9 7.3Q19 12 26.7 7Q19.8 14.7 28 16.4Q21.3 17.4 28.8 22.8Q19.3 19 21.4 24.4Q17.8 20.7 17.9 29.4Q15.2 19.4 9.6 25.5Q12.3 19.4 3.4 23.3Q12.5 16.6 3.7 13.6Q12 14 5.6 6.6Q14.1 12.5 13.5 1.7Z",
+        fill: "var(--cs-accent)",
+        stroke: "none"
+      }
+    }
+  ];
+
+  // src/ui/menu/config.ts
+  var MENU_ICON_SIZE = 48;
+  var MENU_MARGIN = 8;
+
+  // src/ui/menu/icon.css
+  var icon_default = ".menu-icon{--main-color: var(--cs-accent);--sub-color: var(--cs-ink);--menu-icon-size: 48px;width:var(--menu-icon-size);height:var(--menu-icon-size);box-sizing:border-box;position:fixed;padding:2px;border:2px solid var(--main-color);border-radius:50%;background:var(--sub-color);color:var(--main-color);display:grid;place-items:center;pointer-events:auto;opacity:.8;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;box-shadow:0 2px 8px #0000004d;transition:opacity .15s,transform .15s cubic-bezier(.3,1.4,.5,1)}.menu-icon[aria-expanded=true]{border-color:var(--cs-ink-light);color:var(--cs-ink-lighter)}.menu-icon:hover,.menu-icon:focus-visible,.menu-icon.dragging{opacity:1;transform:scale(1.1)}.menu-icon:active{transform:scale(1)}.menu-icon.dragging{transform:scale(1);cursor:grabbing}.menu-icon.snapping{transition:left .2s ease-out,top .2s ease-out,opacity .15s}.menu-icon[hidden]{display:none}.menu-icon svg{stroke-linecap:round;width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:2}.menu-icon .ring,.menu-icon .arm{transform-origin:16px 16px;transition:transform .25s cubic-bezier(.3,1.4,.5,1),opacity .15s}.menu-icon[aria-expanded=true] .ring{opacity:0;transform:scale(.3)}.menu-icon[aria-expanded=true] .arm{transform:rotate(135deg) translate(var(--dx, 0px),var(--dy, 0px))}.menu-icon .arm-top{--dy: 4px}.menu-icon .arm-bottom{--dy: -4px}.menu-icon .arm-left{--dx: 4px}.menu-icon .arm-right{--dx: -4px}@media(prefers-reduced-motion:reduce){.menu-icon .ring,.menu-icon .arm{transition:none}}\n";
+
+  // src/ui/menu/icon.ts
+  var DRAG_THRESHOLD = 6;
+  var CNS = {
+    button: "menu-icon",
+    dragging: "dragging",
+    snapping: "snapping"
+  };
+  var clamp = (v, min, max) => Math.min(Math.max(v, min), max);
+  var MenuIcon = class {
+    cleanAdjust;
+    removeStyles;
+    iconBtn;
+    ratio = { x: 1, y: 0.75 };
+    moveTarget = { left: 0, top: 0 };
+    opts;
+    start = null;
+    dragging = false;
+    justDragged = false;
+    constructor(opts) {
+      this.opts = opts;
+      const btn = document.createElement("button");
+      {
+        btn.type = "button";
+        btn.className = CNS.button;
+        btn.style.setProperty("--menu-icon-size", `${MENU_ICON_SIZE}px`);
+        btn.tabIndex = -1;
+        btn.addEventListener("mousedown", (e) => e.preventDefault());
+        btn.setAttribute("aria-keyshortcuts", "Alt+Shift+X");
+        btn.append(createSvgIcon(RETICLE));
+      }
+      this.removeStyles = addStyles(this.opts.root, icon_default);
+      this.iconBtn = btn;
+      this.opts.root.append(btn);
+      if (this.opts.initial) this.ratio = this.opts.initial;
+      this.placeFromRatio();
+      this.setDndBehavior();
+      this.cleanAdjust = this.setAdjustOnResize();
+    }
+    setVisible(visible) {
+      this.iconBtn.hidden = !visible;
+    }
+    destroy() {
+      this.cleanAdjust();
+      this.removeStyles();
+      this.iconBtn.remove();
+    }
+    range() {
+      return {
+        maxX: window.innerWidth - MENU_ICON_SIZE - MENU_MARGIN,
+        maxY: window.innerHeight - MENU_ICON_SIZE - MENU_MARGIN
+      };
+    }
+    placeFromPx(left, top) {
+      const { maxX, maxY } = this.range();
+      this.moveTarget = {
+        left: clamp(left, MENU_MARGIN, maxX),
+        top: clamp(top, MENU_MARGIN, maxY)
+      };
+      this.iconBtn.style.left = `${this.moveTarget.left}px`;
+      this.iconBtn.style.top = `${this.moveTarget.top}px`;
+    }
+    setOpen(open) {
+      this.iconBtn.setAttribute("aria-expanded", String(open));
+      this.iconBtn.setAttribute(
+        "aria-label",
+        open ? "CloseSniper\u3092\u7D42\u4E86\u3059\u308B" : "\u5E83\u544A\u306E\u9589\u3058\u308B\u30DC\u30BF\u30F3\u3092\u63A2\u3059"
+      );
+    }
+    getCenter() {
+      return {
+        x: this.moveTarget.left + MENU_ICON_SIZE / 2,
+        y: this.moveTarget.top + MENU_ICON_SIZE / 2
+      };
+    }
+    /** 割合からpxを算出して位置を変更 */
+    placeFromRatio() {
+      const { maxX, maxY } = this.range();
+      this.placeFromPx(
+        MENU_MARGIN + this.ratio.x * (maxX - MENU_MARGIN),
+        MENU_MARGIN + this.ratio.y * (maxY - MENU_MARGIN)
+      );
+    }
+    setDndBehavior() {
+      const onPointerDown = (e) => {
+        if (e.button !== 0) return;
+        this.justDragged = false;
+        this.iconBtn.setPointerCapture(e.pointerId);
+        this.start = {
+          px: e.clientX,
+          py: e.clientY,
+          left: this.moveTarget.left,
+          top: this.moveTarget.top
+        };
+        this.dragging = false;
+      };
+      const onPointerMove = (e) => {
+        if (!this.start) return;
+        const dx = e.clientX - this.start.px;
+        const dy = e.clientY - this.start.py;
+        if (!this.dragging) {
+          if (Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+          this.dragging = true;
+          this.iconBtn.classList.add(CNS.dragging);
+          this.opts.onDragStart?.();
+        }
+        this.placeFromPx(this.start.left + dx, this.start.top + dy);
+      };
+      const endDrag = (e) => {
+        if (!this.start) return;
+        if (this.iconBtn.hasPointerCapture(e.pointerId))
+          this.iconBtn.releasePointerCapture(e.pointerId);
+        this.start = null;
+        if (!this.dragging) return;
+        this.dragging = false;
+        this.justDragged = true;
+        this.iconBtn.classList.remove(CNS.dragging);
+        {
+          const { maxX, maxY } = this.range();
+          const { left, top } = this.moveTarget;
+          const toLeft = left + MENU_ICON_SIZE / 2 < window.innerWidth / 2;
+          this.iconBtn.classList.add(CNS.snapping);
+          this.placeFromPx(toLeft ? MENU_MARGIN : maxX, top);
+          setTimeout(() => this.iconBtn.classList.remove(CNS.snapping), 200);
+          this.ratio = {
+            x: toLeft ? 0 : 1,
+            y: maxY > MENU_MARGIN ? (top - MENU_MARGIN) / (maxY - MENU_MARGIN) : 0
+            // 画面の縦幅が狭すぎる場合は、上端に吸い付かせる
+          };
+        }
+        this.opts.onDragEnd?.(this.ratio);
+      };
+      this.iconBtn.addEventListener("pointerdown", onPointerDown);
+      this.iconBtn.addEventListener("pointermove", onPointerMove);
+      this.iconBtn.addEventListener("pointerup", endDrag);
+      this.iconBtn.addEventListener("pointercancel", endDrag);
+      this.iconBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (this.dragging) return;
+        if (this.justDragged) {
+          this.justDragged = false;
+          return;
+        }
+        this.opts.onTap();
+      });
+    }
+    /**
+     * 画面の変化への対応を設定する
+     * @returns イベントリスナー解除用の関数
+     *
+     */
+    setAdjustOnResize() {
+      const onResize = () => {
+        this.placeFromRatio();
+        this.opts.onResize?.();
+      };
+      const onFullscreen = () => {
+        this.iconBtn.hidden = !!document.fullscreenElement;
+      };
+      window.addEventListener("resize", onResize);
+      document.addEventListener("fullscreenchange", onFullscreen);
+      return () => {
+        window.removeEventListener("resize", onResize);
+        document.removeEventListener("fullscreenchange", onFullscreen);
+      };
+    }
+  };
+
+  // src/ui/menu/action.css
+  var action_default = ".action-menu{position:fixed;width:0;height:0;pointer-events:none}.action-btn{--action-btn-size: 60px;position:absolute;margin:calc(-.5 * var(--action-btn-size)) 0 0 calc(-.5 * var(--action-btn-size));left:0;top:0;width:var(--action-btn-size);height:var(--action-btn-size);padding:1px;box-sizing:border-box;border-radius:50%;border:2px solid var(--cs-ink-light);background:var(--cs-ink);color:var(--cs-sub);font-family:Arial Black,sans-serif;font-weight:700;font-size:calc(var(--action-btn-size) * .3);cursor:pointer;-webkit-tap-highlight-color:transparent;transform:rotate(var(--action-btn-angle)) translate(0) scale(.3);opacity:0;pointer-events:none;transition:transform .2s cubic-bezier(.58,-.62,.82,1.98),opacity .1s linear .16s,scale .2s ease-out}.action-menu.open .action-btn{transition:transform .25s cubic-bezier(.3,1.4,.5,1),opacity .2s,scale .2s cubic-bezier(.3,1.4,.5,1)}.action-btn svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:2}.action-btn.action-btn-fire{--fire-btn-size: calc(var(--action-btn-size) * 1.6);width:var(--fire-btn-size);height:var(--fire-btn-size);margin:calc(-.5 * var(--fire-btn-size)) 0 0 calc(-.5 * var(--fire-btn-size));background:var(--cs-ink);color:var(--cs-sub);border-color:var(--cs-accent);font-size:calc(var(--action-btn-size) * .36)}.action-btn:hover,.action-btn:focus-visible{scale:1.2}.action-btn:active{scale:1}.action-btn-fire .action-btn-inner>*{grid-area:1 / 1}.fire-label{-webkit-text-stroke:4px var(--cs-ink);color:var(--cs-sub);paint-order:stroke fill}.action-menu.open .action-btn:not(.action-btn-fire){transform:rotate(var(--action-btn-angle)) translate(var(--fan-radius)) scale(1);opacity:1;pointer-events:auto}.action-menu.open .action-btn.action-btn-fire{transform:rotate(var(--action-btn-angle)) translate(calc(var(--fan-radius) + (var(--fire-btn-size) - var(--action-btn-size)) / 2)) scale(1);opacity:1;pointer-events:auto}.action-btn-inner{display:grid;place-items:center;width:100%;height:100%;transform:rotate(calc(-1 * var(--action-btn-angle)))}.action-menu.open .action-btn:nth-child(2){transition-delay:.03s}.action-menu.open .action-btn:nth-child(3){transition-delay:.06s}@media(prefers-reduced-motion:reduce){.action-btn{transition:opacity .15s,transform 0s .15s}.action-menu.open .action-btn{transition:opacity .15s}}\n";
+
+  // src/ui/menu/action.ts
+  var SPREAD_DEG = {
+    corner: 105,
+    side: 130
+  };
+  var ACTION_BTN_SIZE = 48;
+  var FIRE_BTN_RATIO = 1.5;
+  var FAN_RADIUS = MENU_ICON_SIZE / 2 + ACTION_BTN_SIZE * FIRE_BTN_RATIO / 2 + 4;
+  var CNS2 = {
+    actionMenu: "action-menu",
+    open: "open",
+    actionBtn: "action-btn",
+    actionBtnInner: "action-btn-inner"
+  };
+  function createActionMenu(opts) {
+    const removeStyles = addStyles(opts.root, action_default);
+    const actionMenu = document.createElement("div");
+    actionMenu.className = CNS2.actionMenu;
+    actionMenu.style.setProperty("--fan-radius", `${FAN_RADIUS}px`);
+    opts.root.appendChild(actionMenu);
+    const actionBtns = opts.actions.map(
+      (action) => createActionBtn({
+        root: actionMenu,
+        ...action,
+        onClick: () => {
+          action.onClick();
+          opts.onAction?.();
+        }
+      })
+    );
+    let direction = 180;
+    let spread = "side";
+    const simplifyAngle = (angle) => {
+      while (angle < 0) {
+        angle += 360;
+      }
+      while (angle >= 360) {
+        angle -= 360;
+      }
+      return angle;
+    };
+    const angleToQuadrant = (angle) => {
+      const simplified = simplifyAngle(angle);
+      if (simplified >= 0 && simplified < 90) {
+        return 1;
+      }
+      if (simplified >= 90 && simplified < 180) {
+        return 2;
+      }
+      if (simplified >= 180 && simplified < 270) {
+        return 3;
+      }
+      return 4;
+    };
+    const deriveSimpleDirection = (directionQuadrant) => {
+      if (spread === "corner") {
+        switch (directionQuadrant) {
+          case 1:
+            return 45;
+          case 2:
+            return 135;
+          case 3:
+            return 225;
+          case 4:
+            return 315;
+        }
+      } else {
+        switch (directionQuadrant) {
+          case 1:
+            return 0;
+          case 2:
+            return 180;
+          case 3:
+            return 180;
+          case 4:
+            return 0;
+        }
+      }
+    };
+    const layout = () => {
+      const n = actionBtns.length;
+      const total = SPREAD_DEG[spread];
+      const d = deriveSimpleDirection(angleToQuadrant(direction));
+      const onRight = d > 90 && d < 270;
+      actionBtns.forEach((btn, i) => {
+        const t = n === 1 ? 0 : i / (n - 1) * 2 - 1;
+        btn.updateAngle(d + (onRight ? -t : t) * total / 2);
+      });
+    };
+    layout();
+    return {
+      setOpen(open) {
+        actionMenu.classList.toggle(CNS2.open, open);
+      },
+      isOpen() {
+        return actionMenu.classList.contains(CNS2.open);
+      },
+      setCenter(x, y) {
+        actionMenu.style.left = `${x}px`;
+        actionMenu.style.top = `${y}px`;
+      },
+      updateActionMenuDirection(angleDeg) {
+        direction = simplifyAngle(angleDeg);
+        layout();
+      },
+      updateActionMenuSpreadType(type) {
+        spread = type;
+        layout();
+      },
+      destroy() {
+        actionBtns.forEach((btn) => btn.destroy());
+        actionMenu.remove();
+        removeStyles();
+      }
+    };
+  }
+  function createActionBtn(opts) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.classList.add(opts.className, CNS2.actionBtn);
+    btn.setAttribute("aria-label", opts.ariaLabel);
+    btn.tabIndex = -1;
+    btn.addEventListener("mousedown", (e) => e.preventDefault());
+    btn.style.setProperty("--action-btn-size", `${ACTION_BTN_SIZE}px`);
+    btn.style.setProperty(
+      "--fire-btn-size",
+      `${ACTION_BTN_SIZE * FIRE_BTN_RATIO}px`
+    );
+    btn.style.setProperty("--action-btn-angle", "0deg");
+    const inner = document.createElement("span");
+    inner.className = CNS2.actionBtnInner;
+    inner.append(opts.content());
+    btn.appendChild(inner);
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      opts.onClick();
+    });
+    opts.root.appendChild(btn);
+    return {
+      updateAngle(angleDeg) {
+        btn.style.setProperty("--action-btn-angle", `${angleDeg}deg`);
+      },
+      destroy() {
+        btn.remove();
+      }
+    };
+  }
+
+  // src/ui/menu/index.ts
+  var MenuManager = class {
+    actionMenu;
+    icon;
+    opening = false;
+    // 連打による二重Openを防ぐためのフラグ
+    constructor(opts) {
+      this.actionMenu = createActionMenu({
+        root: opts.root,
+        actions: opts.actions
+      });
+      this.icon = new MenuIcon({
+        root: opts.root,
+        // void は 関数の返り値を無視して強制的にundefinedにする演算子
+        onTap: () => opts.onTapIcon(this.actionMenu.isOpen()),
+        onDragStart: () => opts.onDragStart(),
+        onResize: () => this.syncMenu()
+      });
+    }
+    open = () => {
+      if (this.actionMenu.isOpen() || this.opening) return;
+      this.opening = true;
+      this.syncMenu();
+      this.actionMenu.setOpen(true);
+      this.icon.setOpen(true);
+      this.opening = false;
+    };
+    close = () => {
+      if (!this.actionMenu.isOpen()) return;
+      this.actionMenu.setOpen(false);
+      this.icon.setOpen(false);
+    };
+    isOpen = () => this.actionMenu.isOpen();
+    setVisible = (visible) => {
+      this.icon.setVisible(visible);
+      this.actionMenu.setOpen(false);
+    };
+    destroy = () => {
+      this.icon.destroy();
+      this.actionMenu.destroy();
+    };
+    syncMenu() {
+      const r = this.icon.getCenter();
+      const iconX = r.x;
+      const iconY = r.y;
+      this.actionMenu.setCenter(iconX, iconY);
+      this.actionMenu.updateActionMenuDirection(
+        Math.atan2(innerHeight / 2 - iconY, innerWidth / 2 - iconX) * 180 / Math.PI
+      );
+      this.actionMenu.updateActionMenuSpreadType(
+        iconY < 120 || iconY > innerHeight - 120 ? "corner" : "side"
+      );
+    }
+  };
+
+  // src/ui/host.css
+  var host_default = ":host{--cs-accent: #d63229;--cs-ink: #1f1f1f;--cs-ink-light: #6d6d6d;--cs-ink-lighter: #bfbfbf;--cs-sub: #ffffff}\n";
+
+  // src/ui/host.ts
+  var MAX_Z = 2147483647;
+  function createUiHost() {
+    const HOST_STYLE = [
+      "position: fixed",
+      "inset: 0",
+      "width: 100%",
+      "height: 100%",
+      "margin: 0",
+      "padding: 0",
+      "border: none",
+      "background: transparent",
+      "overflow: visible",
+      `z-index: ${MAX_Z}`,
+      "pointer-events: none"
+    ].join(";");
+    const host = document.createElement("div");
+    host.setAttribute("data-close-sniper", "");
+    host.style.cssText = HOST_STYLE;
+    const root = host.attachShadow({ mode: "open" });
+    const removeStyles = addStyles(root, host_default);
+    document.documentElement.appendChild(host);
+    let usePopover = typeof host.showPopover === "function";
+    const raise = () => {
+      if (!usePopover) return;
+      try {
+        host.setAttribute("popover", "manual");
+        if (host.matches(":popover-open")) host.hidePopover();
+        host.showPopover();
+      } catch {
+        usePopover = false;
+        host.removeAttribute("popover");
+      }
+    };
+    raise();
+    return {
+      appendChild(el) {
+        root.appendChild(el);
+      },
+      get root() {
+        return root;
+      },
+      destroy() {
+        removeStyles();
+        host.remove();
+      },
+      raise
+    };
+  }
+
+  // src/ui/reticle.css
+  var reticle_default = ".reticle{position:fixed;width:64px;height:64px;transform:translate(-50%,-50%);pointer-events:none}.reticle svg{--stroke-color: var(--cs-accent);--shadow-color: var(--cs-ink);width:100%;height:100%;fill:none;stroke:var(--stroke-color);stroke-width:1.5;filter:drop-shadow(1px 0 0 var(--shadow-color)) drop-shadow(-1px 0 0 var(--shadow-color)) drop-shadow(0 1px 0 var(--shadow-color)) drop-shadow(0 -1px 0 var(--shadow-color));animation:lock-on .35s ease-out,breathe 1.2s ease-in-out .35s infinite}@keyframes lock-on{0%{transform:scale(2.2) rotate(-90deg);opacity:0}to{transform:scale(1) rotate(0);opacity:1}}@keyframes breathe{50%{transform:scale(2);opacity:75%}}@media(prefers-reduced-motion:reduce){.reticle svg{animation:none}}\n";
+
+  // src/ui/utils.ts
+  function addStyles(root, css) {
+    const doc = root instanceof ShadowRoot ? root.ownerDocument : root;
+    const win = doc.defaultView;
+    if (!win) return () => {
+    };
+    const sheet = new win.CSSStyleSheet();
+    sheet.replaceSync(css);
+    root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
+    return () => {
+      root.adoptedStyleSheets = root.adoptedStyleSheets.filter(
+        (s) => s !== sheet
+      );
+    };
+  }
+
+  // src/ui/reticle.ts
+  function createReticle(opts) {
+    const removeStyles = addStyles(opts.root, reticle_default);
+    const reticle = document.createElement("div");
+    reticle.className = "reticle";
+    reticle.style.left = `${opts.xPx}px`;
+    reticle.style.top = `${opts.yPx}px`;
+    reticle.append(createSvgIcon(RETICLE));
+    opts.root.appendChild(reticle);
+    return {
+      setVisible(visible) {
+        reticle.hidden = !visible;
+      },
+      updatePositionFromPx(x, y) {
+        reticle.style.left = `${x}px`;
+        reticle.style.top = `${y}px`;
+      },
+      destroy() {
+        reticle.remove();
+        removeStyles();
+      }
+    };
+  }
+
+  // src/ui/toast.css
+  var toast_default = ".toast{position:fixed;left:50%;bottom:24px;translate:-50% 0;background:#00000080;color:#fff;-webkit-text-stroke:3px #000;paint-order:stroke fill;font:16px sans-serif;padding:8px 14px;border-radius:8px;animation:toast-pop .2s cubic-bezier(.23,.81,.59,1.47)}@keyframes toast-pop{0%{transform:translateY(200%);opacity:0}to{transform:translateY(0);opacity:1}}.logo-on-toast{position:absolute;top:-10px;left:-10px;rotate:-15deg;width:30px;height:30px;margin-right:6px}.logo-on-toast>svg{--stroke-color: var(--cs-accent);--shadow-color: var(--cs-ink);width:100%;height:100%;fill:none;stroke:var(--stroke-color);stroke-width:2;filter:drop-shadow(1px 0 0 var(--shadow-color)) drop-shadow(-1px 0 0 var(--shadow-color)) drop-shadow(0 1px 0 var(--shadow-color)) drop-shadow(0 -1px 0 var(--shadow-color))}\n";
+
+  // src/ui/toast.ts
+  var TOAST_CLASS_NAME = "toast";
+  function popToast(opt) {
+    const removeStyles = addStyles(opt.root, toast_default);
+    const toast = document.createElement("div");
+    toast.classList.add(TOAST_CLASS_NAME);
+    toast.textContent = opt.msg;
+    const logo = document.createElement("span");
+    logo.classList.add("logo-on-toast");
+    logo.append(createSvgIcon(RETICLE));
+    opt.root.querySelectorAll(".toast").forEach((el) => el.remove());
+    toast.appendChild(logo);
+    opt.root.appendChild(toast);
+    setTimeout(() => {
+      toast.remove();
+      removeStyles();
+    }, opt.durationMs ?? 3e3);
+  }
+
+  // src/ui/keyboardManager.ts
+  var KeyboardManager = class {
+    isActive = false;
+    /** keydownを止めたキー。離したときのkeyupも止めるために覚えておく */
+    swallowedCodes = /* @__PURE__ */ new Set();
+    isActivateKey;
+    isDeactivateKey;
+    onActivateKey;
+    onDeactivateKey;
+    keyMap;
+    repeatNotAllowdKeys;
+    constructor(opts) {
+      this.isActivateKey = opts.isActivateKey;
+      this.isDeactivateKey = opts.isDeactivateKey ?? ((e) => e.key === "Escape");
+      this.onActivateKey = opts.onActivateKey ?? (() => {
+      });
+      this.onDeactivateKey = opts.onDeactivateKey ?? (() => {
+      });
+      this.keyMap = opts.keyMap;
+      this.repeatNotAllowdKeys = opts.repeatNotAllowdKeys ?? /* @__PURE__ */ new Set();
+      window.addEventListener("keydown", this.handleKeyDown, {
+        capture: true
+      });
+      window.addEventListener("keyup", this.handleKeyUp, {
+        capture: true
+      });
+    }
+    // (e)=> this.handleKeyDown(e)って渡すと、addEventListenerとは別の関数扱いされて正しくremoveEventListenerできないから、thisに登録した同じ関数を使うこと！！注意ね！！
+    destroy() {
+      window.removeEventListener("keydown", this.handleKeyDown, {
+        capture: true
+      });
+      window.removeEventListener("keyup", this.handleKeyUp, {
+        capture: true
+      });
+    }
+    activate() {
+      if (this.isActive) return;
+      this.isActive = true;
+      console.log("KeyboardManager: activated");
+    }
+    deactivate() {
+      if (!this.isActive) return;
+      this.isActive = false;
+      console.log("KeyboardManager: deactivated");
+    }
+    // イベントリスナーに渡すので、this固定用にアロー関数にしておく。JSのthisの仕様ややこしいので適宜復習しようね
+    handleKeyDown = (e) => {
+      if (e.isComposing) return;
+      this.swallowedCodes.delete(e.code);
+      if (!this.isActive) {
+        if (!this.isActivateKey(e)) return;
+        this.swallowKeyDown(e);
+        this.onActivateKey();
+        return;
+      }
+      if (this.isDeactivateKey(e)) {
+        this.swallowKeyDown(e);
+        return this.onDeactivateKey();
+      }
+      const action = this.keyMap[e.code];
+      if (!action || e.ctrlKey || e.metaKey || e.altKey) return;
+      this.swallowKeyDown(e);
+      if (e.repeat && this.repeatNotAllowdKeys.has(e.key)) return;
+      action();
+    };
+    /** keyupも止めないと、ページが反応する可能性ある */
+    handleKeyUp = (e) => {
+      if (this.swallowedCodes.delete(e.code)) this.swallow(e);
+    };
+    /** keydownを止めて、あとで来るkeyupも止められるように覚えておく */
+    swallowKeyDown(e) {
+      this.swallowedCodes.add(e.code);
+      this.swallow(e);
+    }
+    swallow(e) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+  };
+
   // src/app/candidate-marker.css
   var candidate_marker_default = ".close-sniper-candidate{outline:4px solid #f0cc00!important;outline-offset:2px!important;box-shadow:0 0 0 10px #000!important}\n";
 
   // src/app/highlightManager.ts
   var HighlightManager = class {
     // 最後のdestroyの全数調査で確実にremoveするために、weakmapではなく普通のmapで保持する。
-    styleInjectedDocMap = /* @__PURE__ */ new Map();
     HIGHLIGHT_CLASS = "close-sniper-candidate";
+    styleCleanups = /* @__PURE__ */ new Map();
     constructor() {
     }
     highlight(c) {
@@ -654,28 +1299,22 @@
       }
     }
     destroy() {
-      this.styleInjectedDocMap.forEach((style) => style.remove());
-      this.styleInjectedDocMap.clear();
+      this.styleCleanups.forEach((cleanup) => cleanup());
+      this.styleCleanups.clear();
     }
-    injectStyles(doc = document) {
-      const existing = this.styleInjectedDocMap.get(doc);
-      if (existing?.isConnected) return;
-      const container = doc.head ?? doc.documentElement ?? doc.body;
-      if (!container) return;
-      const style = doc.createElement("style");
-      style.textContent = candidate_marker_default;
-      container.appendChild(style);
-      this.styleInjectedDocMap.set(doc, style);
+    injectStyles(doc) {
+      if (this.styleCleanups.has(doc)) return;
+      if (!doc.defaultView) return;
+      this.styleCleanups.set(doc, addStyles(doc, candidate_marker_default));
     }
     /**
      * WeakMapではないので、定期的に破棄されたやつがいないか確認してクリーンに保つ
      */
     refreshStyleInjectedDocs() {
-      for (const [doc, style] of this.styleInjectedDocMap) {
-        if (!style.isConnected || !doc.defaultView) {
-          style.remove();
-          this.styleInjectedDocMap.delete(doc);
-        }
+      for (const [doc, cleanup] of this.styleCleanups) {
+        if (doc.defaultView) continue;
+        cleanup();
+        this.styleCleanups.delete(doc);
       }
     }
   };
@@ -993,646 +1632,6 @@
       }
     };
   }
-
-  // src/ui/svg.ts
-  var SVG_NS2 = "http://www.w3.org/2000/svg";
-  function createSvgIcon(shapes) {
-    const svg = document.createElementNS(SVG_NS2, "svg");
-    svg.setAttribute("viewBox", "0 0 32 32");
-    svg.setAttribute("aria-hidden", "true");
-    for (const { tag, attrs } of shapes) {
-      const el = document.createElementNS(SVG_NS2, tag);
-      for (const [name, value] of Object.entries(attrs)) {
-        el.setAttribute(name, value);
-      }
-      svg.appendChild(el);
-    }
-    return svg;
-  }
-  var line = (start, end, strokeLinecap = "round", className) => ({
-    tag: "line",
-    // 外側の端から中心(16,16)へ引く。向きが大事
-    attrs: {
-      class: className,
-      x1: start.x,
-      y1: start.y,
-      x2: end.x,
-      y2: end.y,
-      "stroke-linecap": strokeLinecap
-    }
-  });
-  var RETICLE = [
-    { tag: "circle", attrs: { class: "ring", cx: "16", cy: "16", r: "9" } },
-    { tag: "circle", attrs: { class: "ring", cx: "16", cy: "16", r: "4" } },
-    line({ x: "16", y: "2" }, { x: "16", y: "12" }, "round", "arm arm-top"),
-    line({ x: "16", y: "20" }, { x: "16", y: "30" }, "round", "arm arm-bottom"),
-    line({ x: "2", y: "16" }, { x: "12", y: "16" }, "round", "arm arm-left"),
-    line({ x: "20", y: "16" }, { x: "30", y: "16" }, "round", "arm arm-right")
-  ];
-  var CHEVRON_UP = [
-    {
-      tag: "path",
-      attrs: {
-        d: "M16 9L24 21H8Z",
-        fill: "currentColor",
-        "stroke-linejoin": "round"
-      }
-    }
-  ];
-  var CHEVRON_DOWN = [
-    {
-      tag: "path",
-      attrs: {
-        d: "M16 23L24 11H8Z",
-        fill: "currentColor",
-        "stroke-linejoin": "round"
-      }
-    }
-  ];
-  var EXPLOSION = [
-    {
-      tag: "path",
-      attrs: {
-        d: "M13.5 1.7Q16.5 12 19.9 7.3Q19 12 26.7 7Q19.8 14.7 28 16.4Q21.3 17.4 28.8 22.8Q19.3 19 21.4 24.4Q17.8 20.7 17.9 29.4Q15.2 19.4 9.6 25.5Q12.3 19.4 3.4 23.3Q12.5 16.6 3.7 13.6Q12 14 5.6 6.6Q14.1 12.5 13.5 1.7Z",
-        fill: "var(--cs-accent)",
-        stroke: "none"
-      }
-    }
-  ];
-
-  // src/ui/menu/config.ts
-  var MENU_ICON_SIZE = 48;
-  var MENU_MARGIN = 8;
-
-  // src/ui/menu/icon.css
-  var icon_default = ".menu-icon{--main-color: var(--cs-accent);--sub-color: var(--cs-ink);--menu-icon-size: 48px;width:var(--menu-icon-size);height:var(--menu-icon-size);box-sizing:border-box;position:fixed;padding:2px;border:2px solid var(--main-color);border-radius:50%;background:var(--sub-color);color:var(--main-color);display:grid;place-items:center;pointer-events:auto;opacity:.8;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;box-shadow:0 2px 8px #0000004d;transition:opacity .15s,transform .15s cubic-bezier(.3,1.4,.5,1)}.menu-icon[aria-expanded=true]{border-color:var(--cs-ink-light);color:var(--cs-ink-lighter)}.menu-icon:hover,.menu-icon:focus-visible,.menu-icon.dragging{opacity:1;transform:scale(1.1)}.menu-icon:active{transform:scale(1)}.menu-icon.dragging{transform:scale(1);cursor:grabbing}.menu-icon.snapping{transition:left .2s ease-out,top .2s ease-out,opacity .15s}.menu-icon[hidden]{display:none}.menu-icon svg{stroke-linecap:round;width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:2}.menu-icon .ring,.menu-icon .arm{transform-origin:16px 16px;transition:transform .25s cubic-bezier(.3,1.4,.5,1),opacity .15s}.menu-icon[aria-expanded=true] .ring{opacity:0;transform:scale(.3)}.menu-icon[aria-expanded=true] .arm{transform:rotate(135deg) translate(var(--dx, 0px),var(--dy, 0px))}.menu-icon .arm-top{--dy: 4px}.menu-icon .arm-bottom{--dy: -4px}.menu-icon .arm-left{--dx: 4px}.menu-icon .arm-right{--dx: -4px}@media(prefers-reduced-motion:reduce){.menu-icon .ring,.menu-icon .arm{transition:none}}\n";
-
-  // src/ui/menu/icon.ts
-  var DRAG_THRESHOLD = 6;
-  var CNS = {
-    button: "menu-icon",
-    dragging: "dragging",
-    snapping: "snapping"
-  };
-  var clamp = (v, min, max) => Math.min(Math.max(v, min), max);
-  var MenuIcon = class {
-    cleanAdjust;
-    style;
-    iconBtn;
-    ratio = { x: 1, y: 0.75 };
-    moveTarget = { left: 0, top: 0 };
-    opts;
-    start = null;
-    dragging = false;
-    justDragged = false;
-    constructor(opts) {
-      this.opts = opts;
-      const style = document.createElement("style");
-      {
-        style.textContent = icon_default;
-      }
-      const btn = document.createElement("button");
-      {
-        btn.type = "button";
-        btn.className = CNS.button;
-        btn.style.setProperty("--menu-icon-size", `${MENU_ICON_SIZE}px`);
-        btn.tabIndex = -1;
-        btn.addEventListener("mousedown", (e) => e.preventDefault());
-        btn.setAttribute("aria-keyshortcuts", "Alt+Shift+X");
-        btn.append(createSvgIcon(RETICLE));
-      }
-      this.style = style;
-      this.iconBtn = btn;
-      this.opts.root.append(style, btn);
-      if (this.opts.initial) this.ratio = this.opts.initial;
-      this.placeFromRatio();
-      this.setDndBehavior();
-      this.cleanAdjust = this.setAdjustOnResize();
-    }
-    setVisible(visible) {
-      this.iconBtn.hidden = !visible;
-    }
-    destroy() {
-      this.cleanAdjust();
-      this.style.remove();
-      this.iconBtn.remove();
-    }
-    range() {
-      return {
-        maxX: window.innerWidth - MENU_ICON_SIZE - MENU_MARGIN,
-        maxY: window.innerHeight - MENU_ICON_SIZE - MENU_MARGIN
-      };
-    }
-    placeFromPx(left, top) {
-      const { maxX, maxY } = this.range();
-      this.moveTarget = {
-        left: clamp(left, MENU_MARGIN, maxX),
-        top: clamp(top, MENU_MARGIN, maxY)
-      };
-      this.iconBtn.style.left = `${this.moveTarget.left}px`;
-      this.iconBtn.style.top = `${this.moveTarget.top}px`;
-    }
-    setOpen(open) {
-      this.iconBtn.setAttribute("aria-expanded", String(open));
-      this.iconBtn.setAttribute(
-        "aria-label",
-        open ? "CloseSniper\u3092\u7D42\u4E86\u3059\u308B" : "\u5E83\u544A\u306E\u9589\u3058\u308B\u30DC\u30BF\u30F3\u3092\u63A2\u3059"
-      );
-    }
-    getCenter() {
-      return {
-        x: this.moveTarget.left + MENU_ICON_SIZE / 2,
-        y: this.moveTarget.top + MENU_ICON_SIZE / 2
-      };
-    }
-    /** 割合からpxを算出して位置を変更 */
-    placeFromRatio() {
-      const { maxX, maxY } = this.range();
-      this.placeFromPx(
-        MENU_MARGIN + this.ratio.x * (maxX - MENU_MARGIN),
-        MENU_MARGIN + this.ratio.y * (maxY - MENU_MARGIN)
-      );
-    }
-    setDndBehavior() {
-      const onPointerDown = (e) => {
-        if (e.button !== 0) return;
-        this.justDragged = false;
-        this.iconBtn.setPointerCapture(e.pointerId);
-        this.start = {
-          px: e.clientX,
-          py: e.clientY,
-          left: this.moveTarget.left,
-          top: this.moveTarget.top
-        };
-        this.dragging = false;
-      };
-      const onPointerMove = (e) => {
-        if (!this.start) return;
-        const dx = e.clientX - this.start.px;
-        const dy = e.clientY - this.start.py;
-        if (!this.dragging) {
-          if (Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
-          this.dragging = true;
-          this.iconBtn.classList.add(CNS.dragging);
-          this.opts.onDragStart?.();
-        }
-        this.placeFromPx(this.start.left + dx, this.start.top + dy);
-      };
-      const endDrag = (e) => {
-        if (!this.start) return;
-        if (this.iconBtn.hasPointerCapture(e.pointerId))
-          this.iconBtn.releasePointerCapture(e.pointerId);
-        this.start = null;
-        if (!this.dragging) return;
-        this.dragging = false;
-        this.justDragged = true;
-        this.iconBtn.classList.remove(CNS.dragging);
-        {
-          const { maxX, maxY } = this.range();
-          const { left, top } = this.moveTarget;
-          const toLeft = left + MENU_ICON_SIZE / 2 < window.innerWidth / 2;
-          this.iconBtn.classList.add(CNS.snapping);
-          this.placeFromPx(toLeft ? MENU_MARGIN : maxX, top);
-          setTimeout(() => this.iconBtn.classList.remove(CNS.snapping), 200);
-          this.ratio = {
-            x: toLeft ? 0 : 1,
-            y: maxY > MENU_MARGIN ? (top - MENU_MARGIN) / (maxY - MENU_MARGIN) : 0
-            // 画面の縦幅が狭すぎる場合は、上端に吸い付かせる
-          };
-        }
-        this.opts.onDragEnd?.(this.ratio);
-      };
-      this.iconBtn.addEventListener("pointerdown", onPointerDown);
-      this.iconBtn.addEventListener("pointermove", onPointerMove);
-      this.iconBtn.addEventListener("pointerup", endDrag);
-      this.iconBtn.addEventListener("pointercancel", endDrag);
-      this.iconBtn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        if (this.dragging) return;
-        if (this.justDragged) {
-          this.justDragged = false;
-          return;
-        }
-        this.opts.onTap();
-      });
-    }
-    /**
-     * 画面の変化への対応を設定する
-     * @returns イベントリスナー解除用の関数
-     *
-     */
-    setAdjustOnResize() {
-      const onResize = () => {
-        this.placeFromRatio();
-        this.opts.onResize?.();
-      };
-      const onFullscreen = () => {
-        this.iconBtn.hidden = !!document.fullscreenElement;
-      };
-      window.addEventListener("resize", onResize);
-      document.addEventListener("fullscreenchange", onFullscreen);
-      return () => {
-        window.removeEventListener("resize", onResize);
-        document.removeEventListener("fullscreenchange", onFullscreen);
-      };
-    }
-  };
-
-  // src/ui/menu/action.css
-  var action_default = ".action-menu{position:fixed;width:0;height:0;pointer-events:none}.action-btn{--action-btn-size: 60px;position:absolute;margin:calc(-.5 * var(--action-btn-size)) 0 0 calc(-.5 * var(--action-btn-size));left:0;top:0;width:var(--action-btn-size);height:var(--action-btn-size);padding:1px;box-sizing:border-box;border-radius:50%;border:2px solid var(--cs-ink-light);background:var(--cs-ink);color:var(--cs-sub);font-family:Arial Black,sans-serif;font-weight:700;font-size:calc(var(--action-btn-size) * .3);cursor:pointer;-webkit-tap-highlight-color:transparent;transform:rotate(var(--action-btn-angle)) translate(0) scale(.3);opacity:0;pointer-events:none;transition:transform .2s cubic-bezier(.58,-.62,.82,1.98),opacity .1s linear .16s,scale .2s ease-out}.action-menu.open .action-btn{transition:transform .25s cubic-bezier(.3,1.4,.5,1),opacity .2s,scale .2s cubic-bezier(.3,1.4,.5,1)}.action-btn svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:2}.action-btn.action-btn-fire{--fire-btn-size: calc(var(--action-btn-size) * 1.6);width:var(--fire-btn-size);height:var(--fire-btn-size);margin:calc(-.5 * var(--fire-btn-size)) 0 0 calc(-.5 * var(--fire-btn-size));background:var(--cs-ink);color:var(--cs-sub);border-color:var(--cs-accent);font-size:calc(var(--action-btn-size) * .36)}.action-btn:hover,.action-btn:focus-visible{scale:1.2}.action-btn:active{scale:1}.action-btn-fire .action-btn-inner>*{grid-area:1 / 1}.fire-label{-webkit-text-stroke:4px var(--cs-ink);color:var(--cs-sub);paint-order:stroke fill}.action-menu.open .action-btn:not(.action-btn-fire){transform:rotate(var(--action-btn-angle)) translate(var(--fan-radius)) scale(1);opacity:1;pointer-events:auto}.action-menu.open .action-btn.action-btn-fire{transform:rotate(var(--action-btn-angle)) translate(calc(var(--fan-radius) + (var(--fire-btn-size) - var(--action-btn-size)) / 2)) scale(1);opacity:1;pointer-events:auto}.action-btn-inner{display:grid;place-items:center;width:100%;height:100%;transform:rotate(calc(-1 * var(--action-btn-angle)))}.action-menu.open .action-btn:nth-child(2){transition-delay:.03s}.action-menu.open .action-btn:nth-child(3){transition-delay:.06s}@media(prefers-reduced-motion:reduce){.action-btn{transition:opacity .15s,transform 0s .15s}.action-menu.open .action-btn{transition:opacity .15s}}\n";
-
-  // src/ui/menu/action.ts
-  var SPREAD_DEG = {
-    corner: 105,
-    side: 130
-  };
-  var ACTION_BTN_SIZE = 48;
-  var FIRE_BTN_RATIO = 1.5;
-  var FAN_RADIUS = MENU_ICON_SIZE / 2 + ACTION_BTN_SIZE * FIRE_BTN_RATIO / 2 + 4;
-  var CNS2 = {
-    actionMenu: "action-menu",
-    open: "open",
-    actionBtn: "action-btn",
-    actionBtnInner: "action-btn-inner"
-  };
-  function createActionMenu(opts) {
-    const style = document.createElement("style");
-    style.textContent = action_default;
-    opts.root.appendChild(style);
-    const actionMenu = document.createElement("div");
-    actionMenu.className = CNS2.actionMenu;
-    actionMenu.style.setProperty("--fan-radius", `${FAN_RADIUS}px`);
-    opts.root.appendChild(actionMenu);
-    const actionBtns = opts.actions.map(
-      (action) => createActionBtn({
-        root: actionMenu,
-        ...action,
-        onClick: () => {
-          action.onClick();
-          opts.onAction?.();
-        }
-      })
-    );
-    let direction = 180;
-    let spread = "side";
-    const simplifyAngle = (angle) => {
-      while (angle < 0) {
-        angle += 360;
-      }
-      while (angle >= 360) {
-        angle -= 360;
-      }
-      return angle;
-    };
-    const angleToQuadrant = (angle) => {
-      const simplified = simplifyAngle(angle);
-      if (simplified >= 0 && simplified < 90) {
-        return 1;
-      }
-      if (simplified >= 90 && simplified < 180) {
-        return 2;
-      }
-      if (simplified >= 180 && simplified < 270) {
-        return 3;
-      }
-      return 4;
-    };
-    const deriveSimpleDirection = (directionQuadrant) => {
-      if (spread === "corner") {
-        switch (directionQuadrant) {
-          case 1:
-            return 45;
-          case 2:
-            return 135;
-          case 3:
-            return 225;
-          case 4:
-            return 315;
-        }
-      } else {
-        switch (directionQuadrant) {
-          case 1:
-            return 0;
-          case 2:
-            return 180;
-          case 3:
-            return 180;
-          case 4:
-            return 0;
-        }
-      }
-    };
-    const layout = () => {
-      const n = actionBtns.length;
-      const total = SPREAD_DEG[spread];
-      const d = deriveSimpleDirection(angleToQuadrant(direction));
-      const onRight = d > 90 && d < 270;
-      actionBtns.forEach((btn, i) => {
-        const t = n === 1 ? 0 : i / (n - 1) * 2 - 1;
-        btn.updateAngle(d + (onRight ? -t : t) * total / 2);
-      });
-    };
-    layout();
-    return {
-      setOpen(open) {
-        actionMenu.classList.toggle(CNS2.open, open);
-      },
-      isOpen() {
-        return actionMenu.classList.contains(CNS2.open);
-      },
-      setCenter(x, y) {
-        actionMenu.style.left = `${x}px`;
-        actionMenu.style.top = `${y}px`;
-      },
-      updateActionMenuDirection(angleDeg) {
-        direction = simplifyAngle(angleDeg);
-        layout();
-      },
-      updateActionMenuSpreadType(type) {
-        spread = type;
-        layout();
-      },
-      destroy() {
-        actionBtns.forEach((btn) => btn.destroy());
-        actionMenu.remove();
-        style.remove();
-      }
-    };
-  }
-  function createActionBtn(opts) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.classList.add(opts.className, CNS2.actionBtn);
-    btn.setAttribute("aria-label", opts.ariaLabel);
-    btn.tabIndex = -1;
-    btn.addEventListener("mousedown", (e) => e.preventDefault());
-    btn.style.setProperty("--action-btn-size", `${ACTION_BTN_SIZE}px`);
-    btn.style.setProperty(
-      "--fire-btn-size",
-      `${ACTION_BTN_SIZE * FIRE_BTN_RATIO}px`
-    );
-    btn.style.setProperty("--action-btn-angle", "0deg");
-    const inner = document.createElement("span");
-    inner.className = CNS2.actionBtnInner;
-    inner.append(opts.content());
-    btn.appendChild(inner);
-    btn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      opts.onClick();
-    });
-    opts.root.appendChild(btn);
-    return {
-      updateAngle(angleDeg) {
-        btn.style.setProperty("--action-btn-angle", `${angleDeg}deg`);
-      },
-      destroy() {
-        btn.remove();
-      }
-    };
-  }
-
-  // src/ui/menu/index.ts
-  var MenuManager = class {
-    actionMenu;
-    icon;
-    opening = false;
-    // 連打による二重Openを防ぐためのフラグ
-    constructor(opts) {
-      this.actionMenu = createActionMenu({
-        root: opts.root,
-        actions: opts.actions
-      });
-      this.icon = new MenuIcon({
-        root: opts.root,
-        // void は 関数の返り値を無視して強制的にundefinedにする演算子
-        onTap: () => opts.onTapIcon(this.actionMenu.isOpen()),
-        onDragStart: () => opts.onDragStart(),
-        onResize: () => this.syncMenu()
-      });
-    }
-    open = () => {
-      if (this.actionMenu.isOpen() || this.opening) return;
-      this.opening = true;
-      this.syncMenu();
-      this.actionMenu.setOpen(true);
-      this.icon.setOpen(true);
-      this.opening = false;
-    };
-    close = () => {
-      if (!this.actionMenu.isOpen()) return;
-      this.actionMenu.setOpen(false);
-      this.icon.setOpen(false);
-    };
-    isOpen = () => this.actionMenu.isOpen();
-    setVisible = (visible) => {
-      this.icon.setVisible(visible);
-      this.actionMenu.setOpen(false);
-    };
-    destroy = () => {
-      this.icon.destroy();
-      this.actionMenu.destroy();
-    };
-    syncMenu() {
-      const r = this.icon.getCenter();
-      const iconX = r.x;
-      const iconY = r.y;
-      this.actionMenu.setCenter(iconX, iconY);
-      this.actionMenu.updateActionMenuDirection(
-        Math.atan2(innerHeight / 2 - iconY, innerWidth / 2 - iconX) * 180 / Math.PI
-      );
-      this.actionMenu.updateActionMenuSpreadType(
-        iconY < 120 || iconY > innerHeight - 120 ? "corner" : "side"
-      );
-    }
-  };
-
-  // src/ui/host.css
-  var host_default = ":host{--cs-accent: #d63229;--cs-ink: #1f1f1f;--cs-ink-light: #6d6d6d;--cs-ink-lighter: #bfbfbf;--cs-sub: #ffffff}\n";
-
-  // src/ui/host.ts
-  var MAX_Z = 2147483647;
-  function createUiHost() {
-    const HOST_STYLE = [
-      "position: fixed",
-      "inset: 0",
-      "width: 100%",
-      "height: 100%",
-      "margin: 0",
-      "padding: 0",
-      "border: none",
-      "background: transparent",
-      "overflow: visible",
-      `z-index: ${MAX_Z}`,
-      "pointer-events: none"
-    ].join(";");
-    const host = document.createElement("div");
-    host.setAttribute("data-close-sniper", "");
-    host.style.cssText = HOST_STYLE;
-    const root = host.attachShadow({ mode: "open" });
-    const style = document.createElement("style");
-    style.textContent = host_default;
-    root.appendChild(style);
-    document.documentElement.appendChild(host);
-    let usePopover = typeof host.showPopover === "function";
-    const raise = () => {
-      if (!usePopover) return;
-      try {
-        host.setAttribute("popover", "manual");
-        if (host.matches(":popover-open")) host.hidePopover();
-        host.showPopover();
-      } catch {
-        usePopover = false;
-        host.removeAttribute("popover");
-      }
-    };
-    raise();
-    return {
-      appendChild(el) {
-        root.appendChild(el);
-      },
-      get root() {
-        return root;
-      },
-      destroy() {
-        host.remove();
-      },
-      raise
-    };
-  }
-
-  // src/ui/reticle.css
-  var reticle_default = ".reticle{position:fixed;width:64px;height:64px;transform:translate(-50%,-50%);pointer-events:none}.reticle svg{--stroke-color: var(--cs-accent);--shadow-color: var(--cs-ink);width:100%;height:100%;fill:none;stroke:var(--stroke-color);stroke-width:1.5;filter:drop-shadow(1px 0 0 var(--shadow-color)) drop-shadow(-1px 0 0 var(--shadow-color)) drop-shadow(0 1px 0 var(--shadow-color)) drop-shadow(0 -1px 0 var(--shadow-color));animation:lock-on .35s ease-out,breathe 1.2s ease-in-out .35s infinite}@keyframes lock-on{0%{transform:scale(2.2) rotate(-90deg);opacity:0}to{transform:scale(1) rotate(0);opacity:1}}@keyframes breathe{50%{transform:scale(2);opacity:75%}}@media(prefers-reduced-motion:reduce){.reticle svg{animation:none}}\n";
-
-  // src/ui/reticle.ts
-  function createReticle(opts) {
-    const style = document.createElement("style");
-    style.textContent = reticle_default;
-    opts.root.appendChild(style);
-    const reticle = document.createElement("div");
-    reticle.className = "reticle";
-    reticle.style.left = `${opts.xPx}px`;
-    reticle.style.top = `${opts.yPx}px`;
-    reticle.append(createSvgIcon(RETICLE));
-    opts.root.appendChild(reticle);
-    return {
-      setVisible(visible) {
-        reticle.hidden = !visible;
-      },
-      updatePositionFromPx(x, y) {
-        reticle.style.left = `${x}px`;
-        reticle.style.top = `${y}px`;
-      },
-      destroy() {
-        reticle.remove();
-        style.remove();
-      }
-    };
-  }
-
-  // src/ui/toast.css
-  var toast_default = ".toast{position:fixed;left:50%;bottom:24px;translate:-50% 0;background:#00000080;color:#fff;-webkit-text-stroke:3px #000;paint-order:stroke fill;font:16px sans-serif;padding:8px 14px;border-radius:8px;animation:toast-pop .2s cubic-bezier(.23,.81,.59,1.47)}@keyframes toast-pop{0%{transform:translateY(200%);opacity:0}to{transform:translateY(0);opacity:1}}.logo-on-toast{position:absolute;top:-10px;left:-10px;rotate:-15deg;width:30px;height:30px;margin-right:6px}.logo-on-toast>svg{--stroke-color: var(--cs-accent);--shadow-color: var(--cs-ink);width:100%;height:100%;fill:none;stroke:var(--stroke-color);stroke-width:2;filter:drop-shadow(1px 0 0 var(--shadow-color)) drop-shadow(-1px 0 0 var(--shadow-color)) drop-shadow(0 1px 0 var(--shadow-color)) drop-shadow(0 -1px 0 var(--shadow-color))}\n";
-
-  // src/ui/toast.ts
-  var TOAST_CLASS_NAME = "toast";
-  function popToast(opt) {
-    const style = document.createElement("style");
-    style.textContent = toast_default;
-    opt.root.appendChild(style);
-    const toast = document.createElement("div");
-    toast.classList.add(TOAST_CLASS_NAME);
-    toast.textContent = opt.msg;
-    const logo = document.createElement("span");
-    logo.classList.add("logo-on-toast");
-    logo.append(createSvgIcon(RETICLE));
-    opt.root.querySelectorAll(".toast").forEach((el) => el.remove());
-    toast.appendChild(logo);
-    opt.root.appendChild(toast);
-    setTimeout(() => {
-      toast.remove();
-      style.remove();
-    }, opt.durationMs ?? 3e3);
-  }
-
-  // src/ui/keyboardManager.ts
-  var KeyboardManager = class {
-    isActive = false;
-    /** keydownを止めたキー。離したときのkeyupも止めるために覚えておく */
-    swallowedCodes = /* @__PURE__ */ new Set();
-    isActivateKey;
-    isDeactivateKey;
-    onActivateKey;
-    onDeactivateKey;
-    keyMap;
-    repeatNotAllowdKeys;
-    constructor(opts) {
-      this.isActivateKey = opts.isActivateKey;
-      this.isDeactivateKey = opts.isDeactivateKey ?? ((e) => e.key === "Escape");
-      this.onActivateKey = opts.onActivateKey ?? (() => {
-      });
-      this.onDeactivateKey = opts.onDeactivateKey ?? (() => {
-      });
-      this.keyMap = opts.keyMap;
-      this.repeatNotAllowdKeys = opts.repeatNotAllowdKeys ?? /* @__PURE__ */ new Set();
-      window.addEventListener("keydown", this.handleKeyDown, {
-        capture: true
-      });
-      window.addEventListener("keyup", this.handleKeyUp, {
-        capture: true
-      });
-    }
-    // (e)=> this.handleKeyDown(e)って渡すと、addEventListenerとは別の関数扱いされて正しくremoveEventListenerできないから、thisに登録した同じ関数を使うこと！！注意ね！！
-    destroy() {
-      window.removeEventListener("keydown", this.handleKeyDown, {
-        capture: true
-      });
-      window.removeEventListener("keyup", this.handleKeyUp, {
-        capture: true
-      });
-    }
-    activate() {
-      if (this.isActive) return;
-      this.isActive = true;
-      console.log("KeyboardManager: activated");
-    }
-    deactivate() {
-      if (!this.isActive) return;
-      this.isActive = false;
-      console.log("KeyboardManager: deactivated");
-    }
-    // イベントリスナーに渡すので、this固定用にアロー関数にしておく。JSのthisの仕様ややこしいので適宜復習しようね
-    handleKeyDown = (e) => {
-      if (e.isComposing) return;
-      this.swallowedCodes.delete(e.code);
-      if (!this.isActive) {
-        if (!this.isActivateKey(e)) return;
-        this.swallowKeyDown(e);
-        this.onActivateKey();
-        return;
-      }
-      if (this.isDeactivateKey(e)) {
-        this.swallowKeyDown(e);
-        return this.onDeactivateKey();
-      }
-      const action = this.keyMap[e.code];
-      if (!action || e.ctrlKey || e.metaKey || e.altKey) return;
-      this.swallowKeyDown(e);
-      if (e.repeat && this.repeatNotAllowdKeys.has(e.key)) return;
-      action();
-    };
-    /** keyupも止めないと、ページが反応する可能性ある */
-    handleKeyUp = (e) => {
-      if (this.swallowedCodes.delete(e.code)) this.swallow(e);
-    };
-    /** keydownを止めて、あとで来るkeyupも止められるように覚えておく */
-    swallowKeyDown(e) {
-      this.swallowedCodes.add(e.code);
-      this.swallow(e);
-    }
-    swallow(e) {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-    }
-  };
 
   // src/app/CandidatesManager.ts
   var CandidatesManager = class {

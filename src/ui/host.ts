@@ -1,4 +1,5 @@
 import hostCss from "./host.css";
+import { addStyles } from "./index.js";
 
 const MAX_Z = 2147483647; // z-indexの最大値。CSS仕様上は無限大だが、ブラウザによってはこの値を超えると描画されないことがあるので、2^31-1にしておく
 
@@ -49,9 +50,7 @@ export function createUiHost(): UiHost {
   // shadow DOMを使うことで、ページのCSSに影響されずにスタイルを適用できる
   //  [attachShadow](https://developer.mozilla.org/ja/docs/Web/API/Element/attachShadow)
   const root = host.attachShadow({ mode: "open" });
-  const style = document.createElement("style");
-  style.textContent = hostCss;
-  root.appendChild(style);
+  const removeStyles = addStyles(root, hostCss);
 
   // ページの一番最後に置く（同じz-indexなら後ろの要素が上に来るので）
   document.documentElement.appendChild(host);
@@ -86,6 +85,7 @@ export function createUiHost(): UiHost {
       return root;
     },
     destroy() {
+      removeStyles();
       host.remove();
     },
     raise,

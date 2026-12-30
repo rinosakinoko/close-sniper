@@ -1,5 +1,6 @@
 import { createSvgIcon, RETICLE } from "./svg.js";
 import toastCss from "./toast.css";
+import { addStyles } from "./utils.js";
 
 export type ToastOptions = {
   root: ShadowRoot;
@@ -9,9 +10,7 @@ export type ToastOptions = {
 
 const TOAST_CLASS_NAME = "toast";
 export function popToast(opt: ToastOptions) {
-  const style = document.createElement("style");
-  style.textContent = toastCss;
-  opt.root.appendChild(style);
+  const removeStyles = addStyles(opt.root, toastCss);
 
   const toast = document.createElement("div");
   toast.classList.add(TOAST_CLASS_NAME);
@@ -28,6 +27,6 @@ export function popToast(opt: ToastOptions) {
 
   setTimeout(() => {
     toast.remove();
-    style.remove();
+    removeStyles();
   }, opt.durationMs ?? 3000);
 }

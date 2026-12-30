@@ -1,3 +1,4 @@
+import { addStyles } from "../index.js";
 import { createSvgIcon, RETICLE } from "../svg.js";
 import { MENU_ICON_SIZE, MENU_MARGIN } from "./config.js";
 import iconCss from "./icon.css";
@@ -28,7 +29,7 @@ const clamp = (v: number, min: number, max: number) =>
 
 export class MenuIcon {
   private readonly cleanAdjust: () => void;
-  private readonly style: HTMLStyleElement;
+  private readonly removeStyles: () => void;
   private readonly iconBtn: HTMLButtonElement;
   private ratio: Ratio = { x: 1, y: 0.75 };
   private moveTarget: { left: number; top: number } = { left: 0, top: 0 };
@@ -40,11 +41,6 @@ export class MenuIcon {
 
   constructor(opts: MenuIconOptions) {
     this.opts = opts;
-
-    const style = document.createElement("style");
-    {
-      style.textContent = iconCss;
-    }
 
     const btn = document.createElement("button");
     {
@@ -58,9 +54,9 @@ export class MenuIcon {
       btn.append(createSvgIcon(RETICLE));
     }
 
-    this.style = style;
+    this.removeStyles = addStyles(this.opts.root, iconCss);
     this.iconBtn = btn;
-    this.opts.root.append(style, btn);
+    this.opts.root.append(btn);
     if (this.opts.initial) this.ratio = this.opts.initial;
     this.placeFromRatio();
     this.setDndBehavior();
@@ -72,7 +68,7 @@ export class MenuIcon {
   }
   destroy() {
     this.cleanAdjust();
-    this.style.remove();
+    this.removeStyles();
     this.iconBtn.remove();
   }
 
