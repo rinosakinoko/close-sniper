@@ -1,6 +1,6 @@
 .menu-icon {
-  --main-color: #ff3f35;
-  --sub-color: #000;
+  --main-color: var(--cs-accent);
+  --sub-color: var(--cs-ink);
   --menu-icon-size: 48px;
   width: var(--menu-icon-size);
   height: var(--menu-icon-size);
@@ -14,7 +14,7 @@
   display: grid;
   place-items: center;
   pointer-events: auto;
-  opacity: 0.7;
+  opacity: 0.8;
   cursor: pointer;
   touch-action: none; /* ドラッグ中にページがスクロールしないように */
   user-select: none;
@@ -26,7 +26,8 @@
     transform 0.15s cubic-bezier(0.3, 1.4, 0.5, 1);
 }
 .menu-icon[aria-expanded="true"] {
-  --main-color: gray;
+  border-color: var(--cs-ink-light);
+  color: var(--cs-ink-lighter);
 }
 
 .menu-icon:hover,
@@ -65,11 +66,7 @@
   transform-origin: 16px 16px; /* viewBoxの中心 */
   transition:
     transform 0.25s cubic-bezier(0.3, 1.4, 0.5, 1),
-    opacity 0.15s,
-    stroke-dasharray 0.2s;
-}
-.menu-icon .arm {
-  stroke-dasharray: 10 20;
+    opacity 0.15s;
 }
 
 .menu-icon[aria-expanded="true"] .ring {
@@ -77,23 +74,22 @@
   transform: scale(0.3);
 }
 .menu-icon[aria-expanded="true"] .arm {
-  stroke-dasharray: 14 20;
   transform: rotate(135deg) translate(var(--dx, 0px), var(--dy, 0px));
 }
-/* アームの位置を真ん中に寄せて×ボタンにする
-順序注意！！SVGの定義との整合性を保つこと！！ */
-.menu-icon .arm:nth-of-type(1) {
+
+/* 中心に集合させて×ボタンにする */
+.menu-icon .arm-top {
   --dy: 4px;
-} /* 上 → 下へ */
-.menu-icon .arm:nth-of-type(2) {
+}
+.menu-icon .arm-bottom {
   --dy: -4px;
-} /* 下 → 上へ */
-.menu-icon .arm:nth-of-type(3) {
+}
+.menu-icon .arm-left {
   --dx: 4px;
-} /* 左 → 右へ */
-.menu-icon .arm:nth-of-type(4) {
+}
+.menu-icon .arm-right {
   --dx: -4px;
-} /* 右 → 左へ */
+}
 
 @media (prefers-reduced-motion: reduce) {
   .menu-icon .ring,

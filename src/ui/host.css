@@ -1,0 +1,12 @@
+/*
+shadow rootを持つ要素自身を指すのが:host
+文書全体の<html>要素を指すのが:root
+*/
+
+:host {
+  --cs-accent: #d63229;
+  --cs-ink: #1f1f1f;
+  --cs-ink-light: #6d6d6d;
+  --cs-ink-lighter: #bfbfbf;
+  --cs-sub: #ffffff;
+}

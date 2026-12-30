@@ -6,6 +6,7 @@ import {
   CHEVRON_DOWN,
   createSvgIcon,
   CHEVRON_UP,
+  EXPLOSION,
 } from "./../ui/index.js";
 import { CandidatesManager } from "./CandidatesManager.js";
 import type { CandidateProvider } from "./CandidatesProvider/interface.js";
@@ -77,7 +78,14 @@ export class CloseSniper {
         },
         {
           ariaLabel: "FIRE!",
-          content: () => "FIRE!",
+          content: () => {
+            const label = document.createElement("span");
+            label.className = "fire-label";
+            label.textContent = "FIRE!";
+            const fragment = document.createDocumentFragment();
+            fragment.append(createSvgIcon(EXPLOSION), label);
+            return fragment;
+          },
           className: "action-btn-fire",
           onClick: () => void this.fire(),
         },

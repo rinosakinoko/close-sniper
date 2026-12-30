@@ -6,8 +6,8 @@
   pointer-events: none;
 }
 .reticle svg {
-  --stroke-color: #ff3f35;
-  --shadow-color: #000000;
+  --stroke-color: var(--cs-accent);
+  --shadow-color: var(--cs-ink);
   width: 100%;
   height: 100%;
   fill: none;
@@ -21,10 +21,6 @@
   animation:
     lock-on 0.35s ease-out,
     breathe 1.2s ease-in-out 0.35s infinite;
-}
-
-.reticle svg .arm {
-  stroke-dasharray: 10 20;
 }
 
 @keyframes lock-on {

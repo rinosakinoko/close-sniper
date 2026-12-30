@@ -18,9 +18,9 @@
   padding: 1px;
   box-sizing: border-box;
   border-radius: 50%;
-  border: 2px solid gray;
-  background: black;
-  color: white;
+  border: 2px solid var(--cs-ink-light);
+  background: var(--cs-ink);
+  color: var(--cs-sub);
   font-family: "Arial Black", sans-serif;
   font-weight: bold;
   font-size: calc(var(--action-btn-size) * 0.3);
@@ -52,15 +52,16 @@
 }
 
 .action-btn.action-btn-fire {
-  background-color: black;
-  color: #ff3f35;
-  border: 2px solid #ff3f35;
-  font-size: calc(var(--action-btn-size) * 0.45);
   --fire-btn-size: calc(var(--action-btn-size) * 1.6);
   width: var(--fire-btn-size);
   height: var(--fire-btn-size);
   margin: calc(-0.5 * var(--fire-btn-size)) 0 0
     calc(-0.5 * var(--fire-btn-size));
+
+  background: var(--cs-ink);
+  color: var(--cs-sub);
+  border-color: var(--cs-accent);
+  font-size: calc(var(--action-btn-size) * 0.36);
 }
 
 .action-btn:hover,
@@ -69,6 +70,16 @@
 }
 .action-btn:active {
   scale: 1;
+}
+
+.action-btn-fire .action-btn-inner > * {
+  grid-area: 1 / 1; /* 絵と文字を同じマスに重ねる */
+}
+.fire-label {
+  /* rotate: -8deg; */
+  -webkit-text-stroke: 4px var(--cs-ink);
+  color: var(--cs-sub);
+  paint-order: stroke fill;
 }
 
 /* 開いているとき：角度の方向へ --fan-radius だけ飛び出す */

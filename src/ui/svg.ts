@@ -67,16 +67,41 @@ const line = (
 export const RETICLE: readonly Shape[] = [
   { tag: "circle", attrs: { class: "ring", cx: "16", cy: "16", r: "9" } },
   { tag: "circle", attrs: { class: "ring", cx: "16", cy: "16", r: "4" } },
-  line({ x: "16", y: "2" }, { x: "16", y: "12" }, "round", "arm"),
-  line({ x: "16", y: "20" }, { x: "16", y: "30" }, "round", "arm"),
-  line({ x: "2", y: "16" }, { x: "12", y: "16" }, "round", "arm"),
-  line({ x: "20", y: "16" }, { x: "30", y: "16" }, "round", "arm"),
+  line({ x: "16", y: "2" }, { x: "16", y: "12" }, "round", "arm arm-top"),
+  line({ x: "16", y: "20" }, { x: "16", y: "30" }, "round", "arm arm-bottom"),
+  line({ x: "2", y: "16" }, { x: "12", y: "16" }, "round", "arm arm-left"),
+  line({ x: "20", y: "16" }, { x: "30", y: "16" }, "round", "arm arm-right"),
 ];
-// lineの順序注意！！CSSで×ボタンにする処理を加えているので順序変えるとCSSも変えないといけない。
+// top,leftとかのclass名はicon.cssで×ボタンに変形させるために用いる
 
 export const CHEVRON_UP: readonly Shape[] = [
-  { tag: "path", attrs: { d: "M8 20 L16 12 L24 20" } },
+  {
+    tag: "path",
+    attrs: {
+      d: "M16 9L24 21H8Z",
+      fill: "currentColor",
+      "stroke-linejoin": "round",
+    },
+  },
 ];
 export const CHEVRON_DOWN: readonly Shape[] = [
-  { tag: "path", attrs: { d: "M8 12 L16 20 L24 12" } },
+  {
+    tag: "path",
+    attrs: {
+      d: "M16 23L24 11H8Z",
+      fill: "currentColor",
+      "stroke-linejoin": "round",
+    },
+  },
+];
+
+export const EXPLOSION: readonly Shape[] = [
+  {
+    tag: "path",
+    attrs: {
+      d: "M13.5 1.7Q16.5 12 19.9 7.3Q19 12 26.7 7Q19.8 14.7 28 16.4Q21.3 17.4 28.8 22.8Q19.3 19 21.4 24.4Q17.8 20.7 17.9 29.4Q15.2 19.4 9.6 25.5Q12.3 19.4 3.4 23.3Q12.5 16.6 3.7 13.6Q12 14 5.6 6.6Q14.1 12.5 13.5 1.7Z",
+      fill: "var(--cs-accent)",
+      stroke: "none",
+    },
+  },
 ];

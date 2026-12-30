@@ -37,8 +37,8 @@
 }
 
 .logo-on-toast > svg {
-  --stroke-color: #ff3f35;
-  --shadow-color: black;
+  --stroke-color: var(--cs-accent);
+  --shadow-color: var(--cs-ink);
   width: 100%;
   height: 100%;
   fill: none;
