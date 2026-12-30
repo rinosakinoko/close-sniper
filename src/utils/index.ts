@@ -1,2 +1,1 @@
-import { createRandomId } from "./randomId.js";
-export { createRandomId };
+export { createRandomId } from "./randomId.js";

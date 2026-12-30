@@ -1,6 +1,3 @@
-import { LocalCandidateProvider } from "./local.js";
-import { RemoteCandidateProvider } from "./remote.js";
-import type { CandidateProvider } from "./interface.js";
-
-export { LocalCandidateProvider, RemoteCandidateProvider };
-export type { CandidateProvider };
+export { LocalCandidateProvider } from "./local.js";
+export { RemoteCandidateProvider } from "./remote.js";
+export type { CandidateProvider } from "./interface.js";

@@ -1,10 +1,12 @@
-import { frameOffset, walkDocs } from "./frames.js";
+import { walkDocs, frameOffset } from "./frames.js";
+
 import { getScoreAndReason } from "./getScore.js";
 import { preFilter } from "./preFilter.js";
 import type { Candidate, PositionedCandidate } from "./types.js";
 
-export type { PositionedCandidate };
-export { frameOffset };
+export type { PositionedCandidate } from "./types.js";
+export { frameOffset } from "./frames.js";
+
 /**
  * 同一オリジンのすべてのdocument（iframe含む）からcloseを取り出す。
  * @param root

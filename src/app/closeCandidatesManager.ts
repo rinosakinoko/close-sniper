@@ -9,12 +9,15 @@ export type CloseCandidatesManagerInitOpts = {
 export class CloseCandidatesManager {
   private candidates: CloseCandidate[] | null = null;
   private focusedIdx = 0;
-  private onClearCandidates: ((candidates: CloseCandidate[]) => void) | null =
-    null;
-  private onAfterRefresh: ((candidates: CloseCandidate[]) => void) | null =
-    null;
-  private onSetFocus: ((candidate: CloseCandidate | null) => void) | null =
-    null;
+  private readonly onClearCandidates:
+    | ((candidates: CloseCandidate[]) => void)
+    | null = null;
+  private readonly onAfterRefresh:
+    | ((candidates: CloseCandidate[]) => void)
+    | null = null;
+  private readonly onSetFocus:
+    | ((candidate: CloseCandidate | null) => void)
+    | null = null;
 
   constructor(
     {
