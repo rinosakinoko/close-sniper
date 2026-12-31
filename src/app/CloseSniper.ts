@@ -1,3 +1,4 @@
+import { releaseFocusFromIframe } from "../core/index.js";
 import {
   createUiHost,
   popToast,
@@ -134,6 +135,7 @@ export class CloseSniper {
 
   private async readyAndAim() {
     this.uiHost.raise(); // とりあえず最初にUIホストを最前面に持ってくる
+    releaseFocusFromIframe(); // 先にiframeをクリックしているユーザー対策
     const shouldOpen = await this.searchCandidates();
     if (!shouldOpen) return;
     this.km.activate();
@@ -149,8 +151,11 @@ export class CloseSniper {
     const candidates = this.cm.focusedCandidate;
     if (!candidates) return;
     await this.cm.fire(candidates);
+    releaseFocusFromIframe(); // 早めにフォーカスを取り戻せるなら取り戻す
     this.uiHost.raise(); // FIRE!ボタンを押した後に、別の広告が前面に出てきてしまうことがあるので、FIRE!ボタンを押した後にUIホストを最前面に持ってくる
     const count = await this.cm.refresh({ excludeFired: true });
+    releaseFocusFromIframe(); // 遅れてフォーカスさせるサイトが存在するので保険として再度奪う ▶ 閉じるボタンが消えるとフォーカスの行き場がなくなるので、モーダルを開く前にいた要素へ戻すのが推奨されている。この時閉じるモーションがあるとサイト側のフォーカス戻しがその分遅れる。なので再度保険として。これよりも遅いサイトも勿論あるzoy。困ったらそん時考えよ
+
     if (count === null) return; // 途中でキャンセルされた場合は何もしない
     if (count > 0) return; // まだ候補が残っている場合は何もしない
     this.standDown();

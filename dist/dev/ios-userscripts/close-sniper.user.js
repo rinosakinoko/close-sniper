@@ -1906,6 +1906,7 @@
     }
     async readyAndAim() {
       this.uiHost.raise();
+      releaseFocusFromIframe();
       const shouldOpen = await this.searchCandidates();
       if (!shouldOpen) return;
       this.km.activate();
@@ -1921,8 +1922,10 @@
       const candidates = this.cm.focusedCandidate;
       if (!candidates) return;
       await this.cm.fire(candidates);
+      releaseFocusFromIframe();
       this.uiHost.raise();
       const count = await this.cm.refresh({ excludeFired: true });
+      releaseFocusFromIframe();
       if (count === null) return;
       if (count > 0) return;
       this.standDown();
