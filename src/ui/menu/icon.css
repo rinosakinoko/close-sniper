@@ -30,15 +30,26 @@
   color: var(--cs-ink-lighter);
 }
 
-.menu-icon:hover,
+/* sticy hover 対策 
+
+:hoverと:activeは詳細度が同じなので、:activeを必ず後ろに書く！逆だと、マウスで押したときに縮まぬ。*/
 .menu-icon:focus-visible,
 .menu-icon.dragging {
   opacity: 1;
   transform: scale(1.1);
 }
-.menu-icon:active {
-  transform: scale(1);
+
+@media (hover: hover) and (pointer: fine) {
+  .menu-icon:hover {
+    opacity: 1;
+    transform: scale(1.1);
+  }
 }
+.menu-icon:active {
+  opacity: 1;
+  transform: scale(0.9);
+}
+
 .menu-icon.dragging {
   transform: scale(1);
   cursor: grabbing;

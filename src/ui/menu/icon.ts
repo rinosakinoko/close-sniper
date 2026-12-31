@@ -49,6 +49,7 @@ export class MenuIcon {
       btn.style.setProperty("--menu-icon-size", `${MENU_ICON_SIZE}px`);
       btn.tabIndex = -1; // Tabでは止まらないようにする
       btn.addEventListener("mousedown", (e) => e.preventDefault()); // クリック時にフォーカスが当たらないようにする
+      btn.addEventListener("touchstart", () => {}, { passive: true }); // iOS Safariで:activeが効かない問題の対策 リスナーがないと:activeが効かないことがある。なんだとこのやろー
       btn.setAttribute("aria-keyshortcuts", "Alt+Shift+X"); // todo: ショートカットを差し替えた場合にこれも変わるように実装してね
 
       btn.append(createSvgIcon(RETICLE));
