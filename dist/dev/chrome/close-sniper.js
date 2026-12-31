@@ -2112,6 +2112,7 @@
       this.rm.clear();
       this.cm.destroy();
       this.km.destroy();
+      this.hem.destroy();
       this.uiHost.destroy();
       this.onDestroy();
     }
