@@ -1,3 +1,16 @@
+/*
+ * 扇状に開くメニュー
+ *
+ * 動きを3つのプロパティに分けている（混ぜると互いに干渉するため）
+ *   translate         : 扇状に配置する
+ *   transform: scale(): 開閉時に 0.3倍 ⇔ 1倍 にする
+ *   scale             : ホバー・押下時の拡大縮小
+ *
+ * 適用順は外側から translate → scale → transform。
+ * 移動を transform の中に書くと、scale が移動距離にも掛かり、
+ * 押したときにボタンの位置がずれるので注意
+ */
+
 /* 扇の中心（大きさ0の点）。left/top は JS の setCenter で入れる */
 .action-menu {
   position: fixed;
@@ -10,7 +23,7 @@
   --action-btn-size: 60px;
   position: absolute;
   margin: calc(-0.5 * var(--action-btn-size)) 0 0
-    calc(-0.5 * var(--action-btn-size)); /* 中心に配置するために半径の半分だけずらす */
+    calc(-0.5 * var(--action-btn-size)); /* 中心に配置するために大きさの半分（＝半径）だけずらす */
   left: 0;
   top: 0;
   width: var(--action-btn-size);
@@ -29,22 +42,39 @@
 
   /* テキストを選択できないようにする */
   user-select: none;
-  -webkit-user-select: none;
+  -webkit-user-select: none; /* iOS Safari 用 */
 
   /* 連打がダブルタップ判定になって画面拡大することを防ぐ */
   touch-action: manipulation;
 
-  /* 閉じているとき：中心に縮んで重なり、見えない・押せない */
-  transform: rotate(var(--action-btn-angle)) translateX(0) scale(0.3);
   opacity: 0;
   pointer-events: none;
-  transition: /* 閉じるときのアニメーション。出だしが早いとiOSで描画されなくなる。閉じるときは予備動作として1回引くイメージ 開く時のは下に書いてあるやつ */
+
+  /* 扇の中心からボタンまでの距離。fireボタンだけ下で上書きする */
+  --fan-distance: var(--fan-radius);
+
+  /* 閉じているとき：中心に小さく重ねておく */
+  translate: 0 0;
+  transform: scale(0.3);
+  transition:
+    translate 0.2s cubic-bezier(0.58, -0.62, 0.82, 1.98),
     transform 0.2s cubic-bezier(0.58, -0.62, 0.82, 1.98),
     opacity 0.1s linear 0.16s,
     scale 0.2s ease-out;
 }
+
+/* 開いているとき：--action-btn-angle の方向へ --fan-distance だけ飛び出す */
 .action-menu.open .action-btn {
+  /* 横 = cos(角度) × 距離、縦 = sin(角度) × 距離。
+     ボタン自体は回転しないので、中身を逆回転させる必要はない */
+  translate: calc(cos(var(--action-btn-angle)) * var(--fan-distance))
+    calc(sin(var(--action-btn-angle)) * var(--fan-distance));
+  transform: scale(1);
+  opacity: 1;
+  pointer-events: auto;
+  /* 順番を変えるときは、下の nth-child の transition-delay も合わせる */
   transition:
+    translate 0.25s cubic-bezier(0.3, 1.4, 0.5, 1),
     transform 0.25s cubic-bezier(0.3, 1.4, 0.5, 1),
     opacity 0.2s,
     scale 0.2s cubic-bezier(0.3, 1.4, 0.5, 1);
@@ -69,9 +99,15 @@
   color: var(--cs-sub);
   border-color: var(--cs-accent);
   font-size: calc(var(--action-btn-size) * 0.36);
+
+  /* 大きくなった分（半径の差）だけ遠くに置き、アイコンとの隙間を他のボタンと揃える */
+  --fan-distance: calc(
+    var(--fan-radius) + (var(--fire-btn-size) - var(--action-btn-size)) / 2
+  );
 }
 
-/* stick hover対策 */
+/* sticky hover対策：
+   タッチ端末ではタップ後も :hover が残るので、マウス環境だけで拡大する */
 .action-btn:focus-visible {
   scale: 1.2;
 }
@@ -80,6 +116,7 @@
     scale: 1.2;
   }
 }
+/* :hover と詳細度が同じなので、必ず :hover より後ろに書く */
 .action-btn:active {
   scale: 0.9;
 }
@@ -94,48 +131,31 @@
   paint-order: stroke fill;
 }
 
-/* 開いているとき：角度の方向へ --fan-radius だけ飛び出す */
-.action-menu.open .action-btn:not(.action-btn-fire) {
-  transform: rotate(var(--action-btn-angle)) translateX(var(--fan-radius))
-    scale(1);
-  opacity: 1;
-  pointer-events: auto;
-}
-.action-menu.open .action-btn.action-btn-fire {
-  transform: rotate(var(--action-btn-angle))
-    translateX(
-      calc(
-          var(--fan-radius) + (var(--fire-btn-size) - var(--action-btn-size)) /
-            2
-        )
-        /* fireボタンは大きくなった分だけずらす */
-    )
-    scale(1);
-  opacity: 1;
-  pointer-events: auto;
-}
-
-/* ボタンごと回転しているので、中身だけ逆回転して文字をまっすぐに戻す */
 .action-btn-inner {
   display: grid;
   place-items: center;
   width: 100%;
   height: 100%;
-  transform: rotate(calc(-1 * var(--action-btn-angle)));
 }
 
-/* 順番に飛び出す */
+/* 順番に飛び出す。
+   値は transition の順番に対応：translate, transform, opacity, scale
+   値を1つだけ書くと scale も遅れ、押したときの反応がボタンごとに変わるので、
+   scale だけ 0s にする */
 .action-menu.open .action-btn:nth-child(2) {
-  transition-delay: 0.03s;
+  transition-delay: 0.03s, 0.03s, 0.03s, 0s;
 }
 .action-menu.open .action-btn:nth-child(3) {
-  transition-delay: 0.06s;
+  transition-delay: 0.06s, 0.06s, 0.06s, 0s;
 }
 
+/* 動きを減らす設定のとき：移動や拡大はさせず、フェードだけにする */
 @media (prefers-reduced-motion: reduce) {
   .action-btn {
+    /* 閉じるときは、フェードが終わる 0.15s 後に位置と大きさを一瞬で戻す */
     transition:
       opacity 0.15s,
+      translate 0s 0.15s,
       transform 0s 0.15s;
   }
   .action-menu.open .action-btn {
