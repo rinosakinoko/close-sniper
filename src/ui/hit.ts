@@ -5,7 +5,7 @@ import hitCss from "./hit.css";
 /** 閃光 */
 const FLASH = {
   /** 画面全体の白さ (0〜1) */
-  screen: 0.3,
+  screen: 0.1,
   /** 一番長い光の筋の長さ (px) */
   length: 480,
   /** 光の筋が消えるまでの長さ (ms) */
@@ -42,7 +42,7 @@ export class HitEffectManager {
   private readonly removeStyles: () => void;
   private readonly root;
   private readonly showFlash;
-  constructor(root: ShadowRoot, showFlash = false) {
+  constructor(root: ShadowRoot, showFlash = true) {
     this.root = root;
     this.showFlash = showFlash;
     this.removeStyles = addStyles(root, hitCss);
@@ -61,7 +61,7 @@ function spawnHitEffect(
   root: ShadowRoot,
   x: number,
   y: number,
-  showFlash = false,
+  showFlash: boolean,
 ): void {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
@@ -110,14 +110,16 @@ function spawnRing(root: ShadowRoot, x: number, y: number): void {
 
 /** 長い光の筋 1 本と、交差する短い筋 3 本。角度は毎回少し変える */
 function spawnStreaks(root: ShadowRoot, x: number, y: number): void {
-  const tilt = -25 + Math.random() * 20;
-  spawnStreak(root, x, y, tilt + 90, FLASH.length * 0.5, 30);
-  spawnStreak(root, x, y, tilt + 40, FLASH.length * 0.28, 20);
-  spawnStreak(root, x, y, tilt - 40, FLASH.length * 0.28, 20);
-  spawnStreak(root, x, y, tilt, FLASH.length, 38);
+  const tilt = -25 + Math.random() * 20; // -25deg 〜 -5deg
+  spawnStreak(root, x, y, tilt + 90, FLASH.length * 0.5, 30); // -
+  spawnStreak(root, x, y, tilt + 40, FLASH.length * 0.28, 20); // \
+  spawnStreak(root, x, y, tilt - 40, FLASH.length * 0.28, 20); // /
+  spawnStreak(root, x, y, tilt, FLASH.length, 38); // |
 }
 
-/** 両端がとがった光の筋。白い芯に赤い縁を付けて、白いページでも見えるようにする */
+/** 両端がとがった光の筋。白い芯に赤い縁を付けて、白いページでも見えるようにする
+ * @param angle: 光の筋の角度 (deg) 0deg = 3時、90deg = 6時
+ */
 function spawnStreak(
   root: ShadowRoot,
   x: number,

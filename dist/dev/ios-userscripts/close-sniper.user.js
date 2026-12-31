@@ -1290,7 +1290,7 @@
   // src/ui/hit.ts
   var FLASH = {
     /** 画面全体の白さ (0〜1) */
-    screen: 0.3,
+    screen: 0.1,
     /** 一番長い光の筋の長さ (px) */
     length: 480,
     /** 光の筋が消えるまでの長さ (ms) */
@@ -1318,7 +1318,7 @@
     removeStyles;
     root;
     showFlash;
-    constructor(root, showFlash = false) {
+    constructor(root, showFlash = true) {
       this.root = root;
       this.showFlash = showFlash;
       this.removeStyles = addStyles(root, hit_default);
@@ -1330,7 +1330,7 @@
       this.removeStyles();
     }
   };
-  function spawnHitEffect(root, x, y, showFlash = false) {
+  function spawnHitEffect(root, x, y, showFlash) {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     if (showFlash) flashScreen(root);
     spawnRing(root, x, y);
