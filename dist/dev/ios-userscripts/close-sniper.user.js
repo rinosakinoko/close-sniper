@@ -1294,23 +1294,23 @@
     /** 一番長い光の筋の長さ (px) */
     length: 480,
     /** length に対する core の大きさの比率 */
-    flashCoreRatio: 0.1,
+    flashCoreRatio: 0.25,
     /** 光の筋が消えるまでの長さ (ms) */
     duration: 320
   };
   var PARTICLE = {
     /** 個数 */
-    count: 14,
+    count: 8,
     /** 大きさの目安 (px) */
-    size: 10,
+    size: 12,
     /** 赤い縁取りの幅 (px) */
-    outline: 1,
+    outline: 0.8,
     /** 飛ぶ距離の目安 (px) */
-    distance: 300,
+    distance: 400,
     /** 重力で落ちる距離 (px) */
-    drop: 150,
+    drop: 400,
     /** 消えるまでの長さ (ms) */
-    duration: 500
+    duration: 800
   };
   var SCREEN_FLASH_INTERVAL = 500;
   var SCREEN_FLASH_DURATION = 180;

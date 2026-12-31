@@ -17,17 +17,17 @@ const FLASH = {
 /** 飛び散る粒子 */
 const PARTICLE = {
   /** 個数 */
-  count: 14,
+  count: 8,
   /** 大きさの目安 (px) */
-  size: 10,
+  size: 12,
   /** 赤い縁取りの幅 (px) */
-  outline: 1,
+  outline: 0.8,
   /** 飛ぶ距離の目安 (px) */
   distance: 400,
   /** 重力で落ちる距離 (px) */
-  drop: 150,
+  drop: 400,
   /** 消えるまでの長さ (ms) */
-  duration: 400,
+  duration: 800,
 } as const;
 
 // 連射で画面が点滅し続けないための間隔 (ms)。
