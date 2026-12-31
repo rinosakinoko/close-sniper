@@ -200,6 +200,8 @@ function createActionBtn(opts: ActionBtnOptions): ActionBtn {
     e.stopPropagation(); // ページ側に反応させない
     opts.onClick();
   });
+  btn.addEventListener("touchstart", () => {}, { passive: true }); // iOS Safariで:activeが効かない問題の対策 リスナーがないと:activeが効かないことがある。なんだとこのやろー
+
   opts.root.appendChild(btn);
 
   return {
