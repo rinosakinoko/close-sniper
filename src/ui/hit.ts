@@ -8,6 +8,8 @@ const FLASH = {
   screen: 0.1,
   /** 一番長い光の筋の長さ (px) */
   length: 480,
+  /** length に対する core の大きさの比率 */
+  flashCoreRatio: 0.1,
   /** 光の筋が消えるまでの長さ (ms) */
   duration: 320,
 } as const;
@@ -148,7 +150,7 @@ function spawnStreak(
 /** 中心の丸い光 */
 function spawnCore(root: ShadowRoot, x: number, y: number): void {
   const el = document.createElement("div");
-  const size = FLASH.length * 0.07;
+  const size = FLASH.length * FLASH.flashCoreRatio;
   place(el, x, y, size, size);
   el.className = "hit-core";
   root.append(el);
