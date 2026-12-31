@@ -5,7 +5,7 @@ import hitCss from "./hit.css";
 /** 閃光 */
 const FLASH = {
   /** 画面全体の白さ (0〜1) */
-  screen: 0.7,
+  screen: 0.3,
   /** 一番長い光の筋の長さ (px) */
   length: 480,
   /** 光の筋が消えるまでの長さ (ms) */
@@ -29,7 +29,7 @@ const PARTICLE = {
 } as const;
 
 // 連射で画面が点滅し続けないための間隔 (ms)。
-// ⚠️1 秒に 3 回を超える点滅は光過敏性発作の危険があるので、334 未満にしないこと⚠️
+// ⚠️1 秒に 3 回を超える点滅は光過敏性発作の危険があるので、334 未満にしないこと。ダメ絶対⚠️
 const SCREEN_FLASH_INTERVAL = 500;
 const SCREEN_FLASH_DURATION = 180;
 
