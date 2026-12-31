@@ -9,7 +9,7 @@ const FLASH = {
   /** 一番長い光の筋の長さ (px) */
   length: 480,
   /** length に対する core の大きさの比率 */
-  flashCoreRatio: 0.1,
+  flashCoreRatio: 0.25,
   /** 光の筋が消えるまでの長さ (ms) */
   duration: 320,
 } as const;
@@ -23,11 +23,11 @@ const PARTICLE = {
   /** 赤い縁取りの幅 (px) */
   outline: 1,
   /** 飛ぶ距離の目安 (px) */
-  distance: 300,
+  distance: 400,
   /** 重力で落ちる距離 (px) */
   drop: 150,
   /** 消えるまでの長さ (ms) */
-  duration: 500,
+  duration: 400,
 } as const;
 
 // 連射で画面が点滅し続けないための間隔 (ms)。
