@@ -1,4 +1,4 @@
-/*! [DEBUG MODE] CloseSniper Elite (Chrome Extension) v0.1.3 | MIT License | (c) 2026 rinosakinoko | https://github.com/rinosakinoko/close-sniper */
+/*! [DEBUG MODE] CloseSniper Elite (Chrome Extension) v0.1.4 | MIT License | (c) 2026 rinosakinoko | https://github.com/rinosakinoko/close-sniper */
 (() => {
   // src/transport/protocol.ts
   var ATTR_CS_AGENT = "data-cs-agent";
