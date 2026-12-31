@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name          CloseSniper [DEBUG]
 // @namespace     https://github.com/rinosakinoko/close-sniper
-// @version       0.1.4
+// @version       0.2.0
 // @description   ポップアップ広告の閉じるボタンを秒で見つけて、正確に撃ち抜きます。広告の閉じるボタンを探すのに時間をかける必要はありません。小さすぎて誤タップしてしまう閉じるボタンにイライラする必要もありません。
 // @author        rinosakinoko
 // @license       MIT
@@ -12,7 +12,7 @@
 // @inject-into   content
 // @grant         none
 // ==/UserScript==
-/*! [DEBUG MODE] CloseSniper Elite (iOS Userscripts) v0.1.4 | MIT License | (c) 2026 rinosakinoko | https://github.com/rinosakinoko/close-sniper */
+/*! [DEBUG MODE] CloseSniper Elite (iOS Userscripts) v0.2.0 | MIT License | (c) 2026 rinosakinoko | https://github.com/rinosakinoko/close-sniper */
 (() => {
   // src/transport/protocol.ts
   var ATTR_CS_AGENT = "data-cs-agent";
