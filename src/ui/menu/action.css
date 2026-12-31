@@ -27,6 +27,13 @@
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 
+  /* テキストを選択できないようにする */
+  user-select: none;
+  -webkit-user-select: none;
+
+  /* 連打がダブルタップ判定になって画面拡大することを防ぐ */
+  touch-action: manipulation;
+
   /* 閉じているとき：中心に縮んで重なり、見えない・押せない */
   transform: rotate(var(--action-btn-angle)) translateX(0) scale(0.3);
   opacity: 0;
