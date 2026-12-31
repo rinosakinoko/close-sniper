@@ -40,13 +40,16 @@ let lastScreenFlash = -Infinity;
 
 export class HitEffectManager {
   private readonly removeStyles: () => void;
-
-  constructor(private readonly root: ShadowRoot) {
+  private readonly root;
+  private readonly showFlash;
+  constructor(root: ShadowRoot, showFlash = false) {
+    this.root = root;
+    this.showFlash = showFlash;
     this.removeStyles = addStyles(root, hitCss);
   }
 
   spawn(x: number, y: number): void {
-    spawnHitEffect(this.root, x, y);
+    spawnHitEffect(this.root, x, y, this.showFlash);
   }
 
   destroy(): void {
@@ -54,11 +57,16 @@ export class HitEffectManager {
   }
 }
 
-function spawnHitEffect(root: ShadowRoot, x: number, y: number): void {
+function spawnHitEffect(
+  root: ShadowRoot,
+  x: number,
+  y: number,
+  showFlash = false,
+): void {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
   // 後に追加したものほど手前に表示される
-  flashScreen(root);
+  if (showFlash) flashScreen(root);
   spawnRing(root, x, y);
   spawnStreaks(root, x, y);
   spawnCore(root, x, y);

@@ -1315,22 +1315,24 @@
   var PATH_STEPS = 10;
   var lastScreenFlash = -Infinity;
   var HitEffectManager = class {
-    constructor(root) {
+    removeStyles;
+    root;
+    showFlash;
+    constructor(root, showFlash = false) {
       this.root = root;
+      this.showFlash = showFlash;
       this.removeStyles = addStyles(root, hit_default);
     }
-    root;
-    removeStyles;
     spawn(x, y) {
-      spawnHitEffect(this.root, x, y);
+      spawnHitEffect(this.root, x, y, this.showFlash);
     }
     destroy() {
       this.removeStyles();
     }
   };
-  function spawnHitEffect(root, x, y) {
+  function spawnHitEffect(root, x, y, showFlash = false) {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    flashScreen(root);
+    if (showFlash) flashScreen(root);
     spawnRing(root, x, y);
     spawnStreaks(root, x, y);
     spawnCore(root, x, y);
