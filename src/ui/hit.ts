@@ -1,3 +1,7 @@
+import { createSvgIcon, EXPLOSION } from "./svg.js";
+import { addStyles } from "./utils.js";
+import hitCss from "./hit.css";
+
 /** 閃光 */
 const FLASH = {
   /** 画面全体の白さ (0〜1) */
@@ -25,26 +29,32 @@ const PARTICLE = {
 } as const;
 
 // 連射で画面が点滅し続けないための間隔 (ms)。
-// 1 秒に 3 回を超える点滅は光過敏性発作の危険があるので、334 未満にしないこと
+// ⚠️1 秒に 3 回を超える点滅は光過敏性発作の危険があるので、334 未満にしないこと⚠️
 const SCREEN_FLASH_INTERVAL = 500;
 const SCREEN_FLASH_DURATION = 180;
 
 // 放物線を何本の直線で近似するか
 const PATH_STEPS = 10;
 
-const SVG_NS = "http://www.w3.org/2000/svg";
-
-// FIRE! ボタンの着弾アイコンと同じパス (viewBox 0 0 32 32)
-const BURST_PATH =
-  "M13.5 1.7Q16.5 12 19.9 7.3Q19 12 26.7 7Q19.8 14.7 28 16.4Q21.3 17.4 28.8 22.8Q19.3 19 21.4 24.4Q17.8 20.7 17.9 29.4Q15.2 19.4 9.6 25.5Q12.3 19.4 3.4 23.3Q12.5 16.6 3.7 13.6Q12 14 5.6 6.6Q14.1 12.5 13.5 1.7Z";
-
 let lastScreenFlash = -Infinity;
 
-/**
- * 命中エフェクトを (x, y) に出す。座標はビューポート基準の px。
- * 座標は撃つ前に取得し、uiHost.raise() の後に呼ぶこと。
- */
-export function spawnHitEffect(root: ShadowRoot, x: number, y: number): void {
+export class HitEffectManager {
+  private readonly removeStyles: () => void;
+
+  constructor(private readonly root: ShadowRoot) {
+    this.removeStyles = addStyles(root, hitCss);
+  }
+
+  spawn(x: number, y: number): void {
+    spawnHitEffect(this.root, x, y);
+  }
+
+  destroy(): void {
+    this.removeStyles();
+  }
+}
+
+function spawnHitEffect(root: ShadowRoot, x: number, y: number): void {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
   // 後に追加したものほど手前に表示される
@@ -62,8 +72,7 @@ function flashScreen(root: ShadowRoot): void {
   lastScreenFlash = now;
 
   const el = document.createElement("div");
-  el.style.cssText =
-    "position:fixed;inset:0;background:#fff;pointer-events:none";
+  el.className = "hit-screen";
   root.append(el);
   playAndRemove(
     el,
@@ -78,8 +87,7 @@ function spawnRing(root: ShadowRoot, x: number, y: number): void {
   const el = document.createElement("div");
   const size = FLASH.length * 0.34;
   place(el, x, y, size, size);
-  el.style.cssText +=
-    ";box-sizing:border-box;border-radius:50%;border:4px solid var(--cs-accent)";
+  el.className = "hit-ring";
   root.append(el);
   playAndRemove(
     el,
@@ -110,14 +118,9 @@ function spawnStreak(
   length: number,
   thickness: number,
 ): void {
-  const diamond = "clip-path:polygon(0 50%,50% 0,100% 50%,50% 100%)";
   const el = document.createElement("div");
   place(el, x, y, length, thickness);
-  el.style.cssText += `;background:var(--cs-accent);${diamond}`;
-
-  const core = document.createElement("div");
-  core.style.cssText = `position:absolute;inset:18% 9%;background:#fff;${diamond}`;
-  el.append(core);
+  el.className = "hit-streak";
   root.append(el);
 
   playAndRemove(
@@ -137,8 +140,7 @@ function spawnCore(root: ShadowRoot, x: number, y: number): void {
   const el = document.createElement("div");
   const size = FLASH.length * 0.07;
   place(el, x, y, size, size);
-  el.style.cssText +=
-    ";border-radius:50%;background:#fff;box-shadow:0 0 10px 6px #fff,0 0 22px 10px var(--cs-accent)";
+  el.className = "hit-core";
   root.append(el);
   playAndRemove(
     el,
@@ -188,18 +190,14 @@ function spawnParticle(
 
 /** 着弾の形をした、白地に赤い縁取りの SVG */
 function createParticle(x: number, y: number, size: number): SVGSVGElement {
-  const svg = document.createElementNS(SVG_NS, "svg");
-  svg.setAttribute("viewBox", "0 0 32 32");
-  svg.setAttribute("aria-hidden", "true");
+  const svg = createSvgIcon(EXPLOSION);
+  svg.classList.add("hit-particle");
   place(svg, x, y, size, size);
-  svg.style.overflow = "visible";
-
-  const path = document.createElementNS(SVG_NS, "path");
-  path.setAttribute("d", BURST_PATH);
-  // 線は形の内外に半分ずつ乗る。塗りを上に重ねて、小さくても白がつぶれないようにする
-  const strokeWidth = (PARTICLE.outline * 2 * 32) / size;
-  path.style.cssText = `fill:#fff;stroke:var(--cs-accent);stroke-width:${strokeWidth};stroke-linejoin:round;paint-order:stroke`;
-  svg.append(path);
+  // 線は形の内外に半分ずつ乗るので 2 倍にし、viewBox (32) の単位に直す
+  svg.style.setProperty(
+    "--hit-stroke-width",
+    String((PARTICLE.outline * 2 * 32) / size),
+  );
   return svg;
 }
 
@@ -211,7 +209,10 @@ function place(
   width: number,
   height: number,
 ): void {
-  el.style.cssText = `position:fixed;left:${x - width / 2}px;top:${y - height / 2}px;width:${width}px;height:${height}px;pointer-events:none`;
+  el.style.left = `${x - width / 2}px`;
+  el.style.top = `${y - height / 2}px`;
+  el.style.width = `${width}px`;
+  el.style.height = `${height}px`;
 }
 
 /** アニメーションを再生し、終わったら要素を消す */

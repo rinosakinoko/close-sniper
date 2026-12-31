@@ -6,4 +6,4 @@ export type { MenuOptions } from "./menu/index.js";
 export { KeyboardManager } from "./keyboardManager.js";
 export { createSvgIcon, CHEVRON_DOWN, CHEVRON_UP, EXPLOSION } from "./svg.js";
 export { addStyles } from "./utils.js";
-export { spawnHitEffect } from "./hit.js";
+export { HitEffectManager } from "./hit.js";

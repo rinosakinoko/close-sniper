@@ -1270,6 +1270,9 @@
     }
   };
 
+  // src/ui/hit.css
+  var hit_default = '.hit-screen,.hit-ring,.hit-streak,.hit-core,.hit-particle{position:fixed;pointer-events:none}.hit-screen{inset:0;background:#fff}.hit-ring{box-sizing:border-box;border:4px solid var(--cs-accent);border-radius:50%}.hit-streak,.hit-streak:before{clip-path:polygon(0 50%,50% 0,100% 50%,50% 100%)}.hit-streak{background:var(--cs-accent)}.hit-streak:before{content:"";position:absolute;inset:18% 9%;background:#fff}.hit-core{border-radius:50%;background:#fff;box-shadow:0 0 10px 6px #fff,0 0 22px 10px var(--cs-accent)}.hit-particle{overflow:visible}.hit-particle path{fill:#fff;stroke:var(--cs-accent);stroke-width:var(--hit-stroke-width);stroke-linejoin:round;paint-order:stroke}\n';
+
   // src/ui/hit.ts
   var FLASH = {
     /** 画面全体の白さ (0〜1) */
@@ -1296,9 +1299,21 @@
   var SCREEN_FLASH_INTERVAL = 500;
   var SCREEN_FLASH_DURATION = 180;
   var PATH_STEPS = 10;
-  var SVG_NS3 = "http://www.w3.org/2000/svg";
-  var BURST_PATH = "M13.5 1.7Q16.5 12 19.9 7.3Q19 12 26.7 7Q19.8 14.7 28 16.4Q21.3 17.4 28.8 22.8Q19.3 19 21.4 24.4Q17.8 20.7 17.9 29.4Q15.2 19.4 9.6 25.5Q12.3 19.4 3.4 23.3Q12.5 16.6 3.7 13.6Q12 14 5.6 6.6Q14.1 12.5 13.5 1.7Z";
   var lastScreenFlash = -Infinity;
+  var HitEffectManager = class {
+    constructor(root) {
+      this.root = root;
+      this.removeStyles = addStyles(root, hit_default);
+    }
+    root;
+    removeStyles;
+    spawn(x, y) {
+      spawnHitEffect(this.root, x, y);
+    }
+    destroy() {
+      this.removeStyles();
+    }
+  };
   function spawnHitEffect(root, x, y) {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     flashScreen(root);
@@ -1312,7 +1327,7 @@
     if (now - lastScreenFlash < SCREEN_FLASH_INTERVAL) return;
     lastScreenFlash = now;
     const el = document.createElement("div");
-    el.style.cssText = "position:fixed;inset:0;background:#fff;pointer-events:none";
+    el.className = "hit-screen";
     root.append(el);
     playAndRemove(
       el,
@@ -1325,7 +1340,7 @@
     const el = document.createElement("div");
     const size = FLASH.length * 0.34;
     place(el, x, y, size, size);
-    el.style.cssText += ";box-sizing:border-box;border-radius:50%;border:4px solid var(--cs-accent)";
+    el.className = "hit-ring";
     root.append(el);
     playAndRemove(
       el,
@@ -1345,13 +1360,9 @@
     spawnStreak(root, x, y, tilt, FLASH.length, 38);
   }
   function spawnStreak(root, x, y, angle, length, thickness) {
-    const diamond = "clip-path:polygon(0 50%,50% 0,100% 50%,50% 100%)";
     const el = document.createElement("div");
     place(el, x, y, length, thickness);
-    el.style.cssText += `;background:var(--cs-accent);${diamond}`;
-    const core = document.createElement("div");
-    core.style.cssText = `position:absolute;inset:18% 9%;background:#fff;${diamond}`;
-    el.append(core);
+    el.className = "hit-streak";
     root.append(el);
     playAndRemove(
       el,
@@ -1368,7 +1379,7 @@
     const el = document.createElement("div");
     const size = FLASH.length * 0.07;
     place(el, x, y, size, size);
-    el.style.cssText += ";border-radius:50%;background:#fff;box-shadow:0 0 10px 6px #fff,0 0 22px 10px var(--cs-accent)";
+    el.className = "hit-core";
     root.append(el);
     playAndRemove(
       el,
@@ -1406,20 +1417,20 @@
     playAndRemove(el, keyframes, PARTICLE.duration, "linear");
   }
   function createParticle(x, y, size) {
-    const svg = document.createElementNS(SVG_NS3, "svg");
-    svg.setAttribute("viewBox", "0 0 32 32");
-    svg.setAttribute("aria-hidden", "true");
+    const svg = createSvgIcon(EXPLOSION);
+    svg.classList.add("hit-particle");
     place(svg, x, y, size, size);
-    svg.style.overflow = "visible";
-    const path = document.createElementNS(SVG_NS3, "path");
-    path.setAttribute("d", BURST_PATH);
-    const strokeWidth = PARTICLE.outline * 2 * 32 / size;
-    path.style.cssText = `fill:#fff;stroke:var(--cs-accent);stroke-width:${strokeWidth};stroke-linejoin:round;paint-order:stroke`;
-    svg.append(path);
+    svg.style.setProperty(
+      "--hit-stroke-width",
+      String(PARTICLE.outline * 2 * 32 / size)
+    );
     return svg;
   }
   function place(el, x, y, width, height) {
-    el.style.cssText = `position:fixed;left:${x - width / 2}px;top:${y - height / 2}px;width:${width}px;height:${height}px;pointer-events:none`;
+    el.style.left = `${x - width / 2}px`;
+    el.style.top = `${y - height / 2}px`;
+    el.style.width = `${width}px`;
+    el.style.height = `${height}px`;
   }
   function playAndRemove(el, keyframes, duration, easing) {
     const animation = el.animate(keyframes, {
@@ -1959,6 +1970,7 @@
     // rmの処理はすべてccmのハンドラ内で行うようにする
     km;
     cm;
+    hem;
     onDestroy;
     // 二重終了防止フラグ
     destroyed = false;
@@ -2027,6 +2039,7 @@
           }
         ]
       });
+      this.hem = new HitEffectManager(this.uiHost.root);
       if (autoStart) void this.readyAndAim();
     }
     /**
@@ -2075,13 +2088,7 @@
       await this.cm.fire(candidate);
       releaseFocusFromIframe();
       this.uiHost.raise();
-      if (rect) {
-        spawnHitEffect(
-          this.uiHost.root,
-          rect.x + rect.width / 2,
-          rect.y + rect.height / 2
-        );
-      }
+      if (rect) this.hem.spawn(rect.x + rect.width / 2, rect.y + rect.height / 2);
       const count = await this.cm.refresh({ excludeFired: true });
       releaseFocusFromIframe();
       if (count === null) return;
