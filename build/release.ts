@@ -24,6 +24,7 @@ fs.mkdirSync("dist", { recursive: true });
  * ブックマークレットのビルド
  * *******************/
 fs.mkdirSync("dist/bookmarklet", { recursive: true });
+fs.cpSync("LICENSE", "dist/bookmarklet/LICENSE");
 
 await buildBookmarklet(
   "src/entry/lite.ts",
@@ -39,6 +40,7 @@ fs.cpSync("assets/icons", "dist/chrome/icons", {
   recursive: true,
   filter: (src) => fs.statSync(src).isDirectory() || src.endsWith(".png"),
 });
+fs.cpSync("LICENSE", "dist/chrome/LICENSE");
 
 fs.writeFileSync(
   "dist/chrome/manifest.json",
@@ -77,6 +79,7 @@ fs.writeFileSync(
  * iOS Userscriptsのビルド
  * *******************/
 fs.mkdirSync("dist/ios-userscripts", { recursive: true });
+fs.cpSync("LICENSE", "dist/ios-userscripts/LICENSE");
 await build({
   entryPoints: ["src/entry/ios-userscripts.ts"],
   bundle: true,
