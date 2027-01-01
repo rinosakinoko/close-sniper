@@ -13,6 +13,7 @@
   "homepage": "https://github.com/rinosakinoko/close-sniper",
   "scripts": {
     "build": "node build/release.ts && node build/dev.ts",
+    "build:chrome-zip": "zip -r ./dist/close-sniper-chrome.zip ./dist/chrome/",
     "build:test": "esbuild src/core/findCloseCandidates/index.ts --bundle --format=iife --global-name=CS --outfile=.tmp/test-core.js",
     "build:test:hook": "esbuild <ここにフックのスクリプトのパスを書く！！！> --bundle --format=iife --outfile=.tmp/hook.js",
     "test": "npm run build:test && tsc --noEmit && playwright test"
