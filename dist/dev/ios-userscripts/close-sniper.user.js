@@ -12,7 +12,7 @@
 // @inject-into   content
 // @grant         none
 // ==/UserScript==
-/*! [DEBUG MODE] CloseSniper Elite (iOS Userscripts) v0.2.0 | MIT License | (c) 2026 rinosakinoko | https://github.com/rinosakinoko/close-sniper */
+/*! [DEBUG MODE] CloseSniper Elite (iOS Userscripts) v0.2.0 | MIT License | (c) 2027 rinosakinoko | https://github.com/rinosakinoko/close-sniper */
 (() => {
   // src/transport/protocol.ts
   var ATTR_CS_AGENT = "data-cs-agent";
