@@ -4,6 +4,7 @@ import { inlineMinifyCssPlugin } from "./css-minify-plugin.ts";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import pkg from "../package.json" with { type: "json" };
+import { minify } from "terser";
 
 /** 全部をエンコードすると文字数がだいぶ長くなるので、最小限エンコードしないとぶっ壊れる文字だけエンコードする*/
 export const encodeBookmarklet = (code: string) =>
@@ -45,8 +46,16 @@ export async function buildBookmarklet(
     },
     legalComments: "none",
   });
+  const esbuilded = result.outputFiles[0];
+  if (!esbuilded) throw new Error("esbuild の出力が空です");
+  const { code } = await minify(esbuilded.text, {
+    ecma: 2022,
+    compress: { passes: 3 },
+    mangle: true,
+    format: { comments: /^!/, quote_style: 1 },
+  });
+  if (!code) throw new Error("terser の出力が空です");
 
-  const code = result.outputFiles[0]!.text.replace(/"use strict";/g, "");
   const bml = encodeBookmarklet(code.trim());
 
   checkBookmarkletSize(bml);

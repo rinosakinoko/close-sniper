@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name          CloseSniper [DEBUG]
 // @namespace     https://github.com/rinosakinoko/close-sniper
-// @version       0.1.4
+// @version       0.2.0
 // @description   ポップアップ広告の閉じるボタンを秒で見つけて、正確に撃ち抜きます。広告の閉じるボタンを探すのに時間をかける必要はありません。小さすぎて誤タップしてしまう閉じるボタンにイライラする必要もありません。
 // @author        rinosakinoko
 // @license       MIT
@@ -12,7 +12,7 @@
 // @inject-into   content
 // @grant         none
 // ==/UserScript==
-/*! [DEBUG MODE] CloseSniper Elite (iOS Userscripts) v0.1.4 | MIT License | (c) 2026 rinosakinoko | https://github.com/rinosakinoko/close-sniper */
+/*! [DEBUG MODE] CloseSniper Elite (iOS Userscripts) v0.2.0 | MIT License | (c) 2027 rinosakinoko | https://github.com/rinosakinoko/close-sniper */
 (() => {
   // src/transport/protocol.ts
   var ATTR_CS_AGENT = "data-cs-agent";
@@ -1284,6 +1284,181 @@
     }
   };
 
+  // src/ui/hit.css
+  var hit_default = '.hit-screen,.hit-ring,.hit-streak,.hit-core,.hit-particle{position:fixed;pointer-events:none}.hit-screen{inset:0;background:#fff}.hit-ring{box-sizing:border-box;border:4px solid var(--cs-accent);border-radius:50%}.hit-streak,.hit-streak:before{clip-path:polygon(0 50%,50% 0,100% 50%,50% 100%)}.hit-streak{background:var(--cs-accent)}.hit-streak:before{content:"";position:absolute;inset:18% 9%;background:#fff}.hit-core{border-radius:50%;background:#fff;box-shadow:0 0 10px 6px #fff,0 0 22px 10px var(--cs-accent)}.hit-particle{overflow:visible}.hit-particle path{fill:#fff;stroke:var(--cs-accent);stroke-width:var(--hit-stroke-width);stroke-linejoin:round;paint-order:stroke}\n';
+
+  // src/ui/hit.ts
+  var FLASH = {
+    /** 画面全体の白さ (0〜1) */
+    screen: 0.1,
+    /** 一番長い光の筋の長さ (px) */
+    length: 480,
+    /** length に対する core の大きさの比率 */
+    flashCoreRatio: 0.25,
+    /** 光の筋が消えるまでの長さ (ms) */
+    duration: 320
+  };
+  var PARTICLE = {
+    /** 個数 */
+    count: 8,
+    /** 大きさの目安 (px) */
+    size: 12,
+    /** 赤い縁取りの幅 (px) */
+    outline: 0.8,
+    /** 飛ぶ距離の目安 (px) */
+    distance: 400,
+    /** 重力で落ちる距離 (px) */
+    drop: 400,
+    /** 消えるまでの長さ (ms) */
+    duration: 800
+  };
+  var SCREEN_FLASH_INTERVAL = 500;
+  var SCREEN_FLASH_DURATION = 180;
+  var PATH_STEPS = 10;
+  var lastScreenFlash = -Infinity;
+  var HitEffectManager = class {
+    removeStyles;
+    root;
+    showFlash;
+    constructor(root, showFlash = true) {
+      this.root = root;
+      this.showFlash = showFlash;
+      this.removeStyles = addStyles(root, hit_default);
+    }
+    spawn(x, y) {
+      spawnHitEffect(this.root, x, y, this.showFlash);
+    }
+    destroy() {
+      this.removeStyles();
+    }
+  };
+  function spawnHitEffect(root, x, y, showFlash) {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (showFlash) flashScreen(root);
+    spawnRing(root, x, y);
+    spawnStreaks(root, x, y);
+    spawnCore(root, x, y);
+    for (let i = 0; i < PARTICLE.count; i++) spawnParticle(root, x, y, i);
+  }
+  function flashScreen(root) {
+    const now = performance.now();
+    if (now - lastScreenFlash < SCREEN_FLASH_INTERVAL) return;
+    lastScreenFlash = now;
+    const el = document.createElement("div");
+    el.className = "hit-screen";
+    root.append(el);
+    playAndRemove(
+      el,
+      [{ opacity: FLASH.screen }, { opacity: 0 }],
+      SCREEN_FLASH_DURATION,
+      "ease-out"
+    );
+  }
+  function spawnRing(root, x, y) {
+    const el = document.createElement("div");
+    const size = FLASH.length * 0.34;
+    place(el, x, y, size, size);
+    el.className = "hit-ring";
+    root.append(el);
+    playAndRemove(
+      el,
+      [
+        { transform: "scale(.2)", opacity: 1 },
+        { transform: "scale(1)", opacity: 0 }
+      ],
+      FLASH.duration,
+      "cubic-bezier(.1, .8, .3, 1)"
+    );
+  }
+  function spawnStreaks(root, x, y) {
+    const tilt = -25 + Math.random() * 20;
+    spawnStreak(root, x, y, tilt + 90, FLASH.length * 0.5, 30);
+    spawnStreak(root, x, y, tilt + 40, FLASH.length * 0.28, 20);
+    spawnStreak(root, x, y, tilt - 40, FLASH.length * 0.28, 20);
+    spawnStreak(root, x, y, tilt, FLASH.length, 38);
+  }
+  function spawnStreak(root, x, y, angle, length, thickness) {
+    const el = document.createElement("div");
+    place(el, x, y, length, thickness);
+    el.className = "hit-streak";
+    root.append(el);
+    playAndRemove(
+      el,
+      [
+        { transform: `rotate(${angle}deg) scale(.15, 1.6)` },
+        { transform: `rotate(${angle}deg) scale(1, 1)`, offset: 0.25 },
+        { transform: `rotate(${angle}deg) scale(1.15, 0)` }
+      ],
+      FLASH.duration,
+      "ease-out"
+    );
+  }
+  function spawnCore(root, x, y) {
+    const el = document.createElement("div");
+    const size = FLASH.length * FLASH.flashCoreRatio;
+    place(el, x, y, size, size);
+    el.className = "hit-core";
+    root.append(el);
+    playAndRemove(
+      el,
+      [
+        { transform: "scale(.4)" },
+        { transform: "scale(1)", offset: 0.2 },
+        { transform: "scale(0)" }
+      ],
+      FLASH.duration * 0.8,
+      "ease-out"
+    );
+  }
+  function spawnParticle(root, x, y, index) {
+    const el = createParticle(x, y, PARTICLE.size * (0.7 + Math.random() * 0.6));
+    root.append(el);
+    const angle = (index + Math.random()) / PARTICLE.count * Math.PI * 2;
+    const distance = PARTICLE.distance * (0.6 + Math.random() * 0.6);
+    const dx = Math.cos(angle) * distance;
+    const dy = Math.sin(angle) * distance;
+    const spin = Math.random() * 540 - 270;
+    const keyframes = Array.from(
+      { length: PATH_STEPS + 1 },
+      (_, step) => {
+        const t = step / PATH_STEPS;
+        const fade = Math.max(0, (t - 0.5) / 0.5);
+        const scale = t < 0.2 ? 0.5 + t * 2.5 : 1 - fade * 0.6;
+        const px = dx * t;
+        const py = dy * t + PARTICLE.drop * t * t;
+        return {
+          transform: `translate(${px}px, ${py}px) rotate(${spin * t}deg) scale(${scale})`,
+          opacity: 1 - fade
+        };
+      }
+    );
+    playAndRemove(el, keyframes, PARTICLE.duration, "linear");
+  }
+  function createParticle(x, y, size) {
+    const svg = createSvgIcon(EXPLOSION);
+    svg.classList.add("hit-particle");
+    place(svg, x, y, size, size);
+    svg.style.setProperty(
+      "--hit-stroke-width",
+      String(PARTICLE.outline * 2 * 32 / size)
+    );
+    return svg;
+  }
+  function place(el, x, y, width, height) {
+    el.style.left = `${x - width / 2}px`;
+    el.style.top = `${y - height / 2}px`;
+    el.style.width = `${width}px`;
+    el.style.height = `${height}px`;
+  }
+  function playAndRemove(el, keyframes, duration, easing) {
+    const animation = el.animate(keyframes, {
+      duration,
+      easing,
+      fill: "forwards"
+    });
+    animation.onfinish = () => el.remove();
+  }
+
   // src/app/candidate-marker.css
   var candidate_marker_default = ".close-sniper-candidate{outline:4px solid #f0cc00!important;outline-offset:2px!important;box-shadow:0 0 0 10px #000!important}\n";
 
@@ -1813,6 +1988,7 @@
     // rmの処理はすべてccmのハンドラ内で行うようにする
     km;
     cm;
+    hem;
     onDestroy;
     // 二重終了防止フラグ
     destroyed = false;
@@ -1881,6 +2057,7 @@
           }
         ]
       });
+      this.hem = new HitEffectManager(this.uiHost.root);
       if (autoStart) void this.readyAndAim();
     }
     /**
@@ -1923,11 +2100,13 @@
       this.mm.close();
     }
     async fire() {
-      const candidates = this.cm.focusedCandidate;
-      if (!candidates) return;
-      await this.cm.fire(candidates);
+      const candidate = this.cm.focusedCandidate;
+      if (!candidate) return;
+      const rect = candidate.getRect();
+      await this.cm.fire(candidate);
       releaseFocusFromIframe();
       this.uiHost.raise();
+      if (rect) this.hem.spawn(rect.x + rect.width / 2, rect.y + rect.height / 2);
       const count = await this.cm.refresh({ excludeFired: true });
       releaseFocusFromIframe();
       if (count === null) return;
@@ -1949,6 +2128,7 @@
       this.rm.clear();
       this.cm.destroy();
       this.km.destroy();
+      this.hem.destroy();
       this.uiHost.destroy();
       this.onDestroy();
     }

@@ -1,7 +1,7 @@
 {
   "name": "close-sniper",
   "displayName": "CloseSniper",
-  "version": "0.1.4",
+  "version": "0.2.0",
   "description": "ポップアップ広告の閉じるボタンを秒で見つけて、正確に撃ち抜きます。広告の閉じるボタンを探すのに時間をかける必要はありません。小さすぎて誤タップしてしまう閉じるボタンにイライラする必要もありません。",
   "type": "module",
   "private": true,
@@ -30,6 +30,7 @@
     "globals": "^17.15.1",
     "jiti": "^2.7.0",
     "playwright": "^1.66.1",
+    "terser": "^5.51.4",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.77.0"
   }
