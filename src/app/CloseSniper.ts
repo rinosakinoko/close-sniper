@@ -1,10 +1,12 @@
 import { releaseFocusFromIframe } from "../core/index.js";
+
 import {
   createUiHost,
   popToast,
   MenuManager,
   KeyboardManager,
   CHEVRON_DOWN,
+  HitEffectManager,
   createSvgIcon,
   CHEVRON_UP,
   EXPLOSION,
@@ -25,6 +27,7 @@ export class CloseSniper {
   private readonly rm: ReticleManager; // rmの処理はすべてccmのハンドラ内で行うようにする
   private readonly km: KeyboardManager;
   private readonly cm: CandidatesManager;
+  private readonly hem: HitEffectManager;
   private readonly onDestroy: () => void;
 
   // 二重終了防止フラグ
@@ -98,6 +101,7 @@ export class CloseSniper {
         },
       ],
     });
+    this.hem = new HitEffectManager(this.uiHost.root);
 
     if (autoStart) void this.readyAndAim();
   }
@@ -148,11 +152,14 @@ export class CloseSniper {
     this.mm.close();
   }
   private async fire() {
-    const candidates = this.cm.focusedCandidate;
-    if (!candidates) return;
-    await this.cm.fire(candidates);
+    const candidate = this.cm.focusedCandidate;
+    if (!candidate) return;
+    const rect = candidate.getRect();
+    await this.cm.fire(candidate);
     releaseFocusFromIframe(); // 早めにフォーカスを取り戻せるなら取り戻す
     this.uiHost.raise(); // FIRE!ボタンを押した後に、別の広告が前面に出てきてしまうことがあるので、FIRE!ボタンを押した後にUIホストを最前面に持ってくる
+    if (rect) this.hem.spawn(rect.x + rect.width / 2, rect.y + rect.height / 2);
+
     const count = await this.cm.refresh({ excludeFired: true });
     releaseFocusFromIframe(); // 遅れてフォーカスさせるサイトが存在するので保険として再度奪う ▶ 閉じるボタンが消えるとフォーカスの行き場がなくなるので、モーダルを開く前にいた要素へ戻すのが推奨されている。この時閉じるモーションがあるとサイト側のフォーカス戻しがその分遅れる。なので再度保険として。これよりも遅いサイトも勿論あるzoy。困ったらそん時考えよ
 
@@ -177,6 +184,7 @@ export class CloseSniper {
     this.rm.clear();
     this.cm.destroy();
     this.km.destroy();
+    this.hem.destroy();
     this.uiHost.destroy();
     this.onDestroy();
   }
