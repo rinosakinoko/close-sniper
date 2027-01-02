@@ -49,12 +49,7 @@ export class CloseSniper {
       },
     });
     this.km = new KeyboardManager({
-      isActivateKey: (e) => {
-        // Alt + Shift + X で起動するようにする。AltGr + Shift + X でも起動するようにする。ただし、AltGr + Shift + X に別の文字が割り当てられている配列では、入力を優先する
-        if (e.code !== "KeyX" || !e.shiftKey) return false;
-        if (e.altKey) return true;
-        return e.getModifierState("AltGraph") && e.key.toLowerCase() === "x";
-      },
+      isActivateKey: (e) => e.altKey && e.shiftKey && e.code === "KeyX", // Alt + Shift + X
       onActivateKey: () => void this.readyAndAim(),
       onDeactivateKey: () => this.standDown(),
       keyMap: {
