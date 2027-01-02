@@ -2007,8 +2007,11 @@
         }
       });
       this.km = new KeyboardManager({
-        isActivateKey: (e) => e.altKey && e.shiftKey && e.code === "KeyX",
-        // Alt+Shift+X
+        isActivateKey: (e) => {
+          if (e.code !== "KeyX" || !e.shiftKey) return false;
+          if (e.altKey) return true;
+          return e.getModifierState("AltGraph") && e.key.toLowerCase() === "x";
+        },
         onActivateKey: () => void this.readyAndAim(),
         onDeactivateKey: () => this.standDown(),
         keyMap: {
